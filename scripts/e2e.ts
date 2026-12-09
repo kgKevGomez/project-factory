@@ -205,6 +205,26 @@ await step("discovery record, two stories, tasks", async () => {
   }
 });
 
+await step("a Feature groups a story and the export carries it", async () => {
+  const f = await pf(ana, 3, ["feature", "new", "--title", "Invoice export", "--target-date", "2026-12-31"]);
+  expectExit(f, 0, "feature new");
+  check(str(f.json, "id") === "f-invoice-export", `Feature id comes from the title, got ${str(f.json, "id")}`);
+  expectExit(await pf(ana, 3, ["story", "feature", s1, "f-invoice-export"]), 0, "story feature");
+  expectExit(await pf(ana, 3, ["story", "feature", s2, "f-missing"]), 1, "story feature with an unknown Feature");
+  const listed = await pf(ana, 3, ["feature", "list"]);
+  check(get(listed.json, "features.0.stories") === 1, `pf feature list counts the story, got ${JSON.stringify(get(listed.json, "features"))}`);
+  const out = join(root, "export-feature");
+  expectExit(await pf(ana, 3, ["export", "--out", out]), 0, "export");
+  const project: unknown = JSON.parse(await readFile(join(out, "project.json"), "utf8"));
+  check(get(project, "features.0.id") === "f-invoice-export" && get(project, "features.0.target_date") === "2026-12-31", `project.json lists the Feature, got ${JSON.stringify(get(project, "features"))}`);
+  const inProject = list(project, "stories").find((x) => str(x, "id") === s1);
+  check(str(inProject, "feature") === "f-invoice-export", "the story summary names its Feature");
+  const second = list(project, "stories").find((x) => str(x, "id") === s2);
+  check(get(second, "feature") === null, "a story without a Feature exports feature null");
+  const detail: unknown = JSON.parse(await readFile(join(out, "stories", `${s1}.json`), "utf8"));
+  check(str(detail, "feature") === "f-invoice-export", "the story export names its Feature");
+});
+
 await step("a draft story cannot be started; pf story ready applies the Definition of Ready", async () => {
   expectExit(await pf(ana, 4, ["start", `${s1}/t1`]), 1, "start on a draft story");
   const ready = await pf(ana, 4, ["story", "ready", s1]);

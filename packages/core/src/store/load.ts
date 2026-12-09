@@ -7,6 +7,8 @@ import {
   Evidence,
   FactoryConfig,
   type FactoryState,
+  FeatureFront,
+  type FeatureRecord,
   type Problem,
   Session,
   SessionRating,
@@ -121,6 +123,22 @@ async function loadDiscovery(l: Loader): Promise<DiscoveryRecord[]> {
   return out.sort((a, b) => (a.front.id < b.front.id ? -1 : a.front.id > b.front.id ? 1 : 0));
 }
 
+async function loadFeatures(l: Loader): Promise<FeatureRecord[]> {
+  const out: FeatureRecord[] = [];
+  for (const f of await entries(join(l.root, "features"))) {
+    if (f.dir || !f.name.endsWith(".md")) continue;
+    const rel = `features/${f.name}`;
+    const rec = await l.markdown(FeatureFront, rel);
+    if (!rec) continue;
+    if (`${rec.front.id}.md` !== f.name) {
+      l.fail(rel, `file name does not match Feature id ${rec.front.id}`);
+      continue;
+    }
+    out.push(rec);
+  }
+  return out.sort((a, b) => (a.front.id < b.front.id ? -1 : a.front.id > b.front.id ? 1 : 0));
+}
+
 const taskNumber = (id: string) => Number(id.slice(1));
 
 async function loadStory(l: Loader, dirName: string): Promise<StoryRecord | undefined> {
@@ -199,6 +217,7 @@ export async function loadState(dir: string): Promise<FactoryState> {
   const l = new Loader(dir);
   const config = await loadConfig(l);
   const discovery = await loadDiscovery(l);
+  const features = await loadFeatures(l);
   const stories: StoryRecord[] = [];
   for (const d of await entries(join(dir, "stories"))) {
     if (!d.dir) continue;
@@ -207,7 +226,7 @@ export async function loadState(dir: string): Promise<FactoryState> {
   }
   stories.sort((a, b) => (a.front.id < b.front.id ? -1 : a.front.id > b.front.id ? 1 : 0));
   const { commit, activity } = await loadHistory(dir);
-  return { config, discovery, stories, assignments: [], commit, activity, problems: l.problems };
+  return { config, discovery, features, stories, assignments: [], commit, activity, problems: l.problems };
 }
 
 export function findStory(state: FactoryState, storyId: string): StoryRecord | undefined {

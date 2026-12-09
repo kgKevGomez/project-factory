@@ -37,6 +37,19 @@ describe("validateState", () => {
     ]);
   });
 
+  test("Features: unknown Feature on a story and duplicate ids", () => {
+    const f = { front: { schema: 1 as const, id: "f-one", title: "One", target_date: null, author: "a@b.c", created: "2026-12-01" }, body: "" };
+    const ok = state([story({ id: "s-0001", feature: "f-one" })]);
+    ok.features = [f];
+    expect(validateState(ok)).toEqual([]);
+    const bad = state([story({ id: "s-0001", feature: "f-two" })]);
+    bad.features = [f, f];
+    expect(messages(validateState(bad))).toEqual([
+      "error features/f-one.md: Duplicate Feature ID f-one",
+      "error stories/s-0001-slug/story.md: Unknown Feature f-two; run pf feature list to see the Features",
+    ]);
+  });
+
   test("evidence and sessions naming another story", () => {
     const a = story({
       id: "s-0001",

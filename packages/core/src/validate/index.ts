@@ -45,6 +45,9 @@ function cycles(nodes: string[], edges: (n: string) => string[]): string[][] {
 
 function storyProblems(s: StoryRecord, state: FactoryState, ctx: StateIndex, out: Problem[]): void {
   const storyPath = `stories/${s.dir}/story.md`;
+  if (s.front.feature !== undefined && !ctx.features.has(s.front.feature)) {
+    out.push(err(storyPath, `Unknown Feature ${s.front.feature}; run pf feature list to see the Features`));
+  }
   for (const d of s.front.discovery) {
     if (!ctx.discovery.has(d)) out.push(err(storyPath, `Unknown discovery record ${d}`));
   }
@@ -99,6 +102,7 @@ function storyProblems(s: StoryRecord, state: FactoryState, ctx: StateIndex, out
 
 interface StateIndex {
   discovery: Set<string>;
+  features: Set<string>;
   stories: Map<string, StoryRecord>;
   sessionIds: Map<string, number>;
   evidenceIds: Map<string, number>;
@@ -108,7 +112,12 @@ const bump = (m: Map<string, number>, k: string): void => void m.set(k, (m.get(k
 
 export function validateState(state: FactoryState): Problem[] {
   const out: Problem[] = [...state.problems];
-  const ctx: StateIndex = { discovery: new Set(state.discovery.map((d) => d.front.id)), stories: new Map(), sessionIds: new Map(), evidenceIds: new Map() };
+  const ctx: StateIndex = { discovery: new Set(state.discovery.map((d) => d.front.id)), features: new Set(state.features.map((f) => f.front.id)), stories: new Map(), sessionIds: new Map(), evidenceIds: new Map() };
+  const seenFeatures = new Set<string>();
+  for (const f of state.features) {
+    if (seenFeatures.has(f.front.id)) out.push(err(`features/${f.front.id}.md`, `Duplicate Feature ID ${f.front.id}`));
+    seenFeatures.add(f.front.id);
+  }
   for (const s of state.stories) {
     if (ctx.stories.has(s.front.id)) out.push(err(`stories/${s.dir}/story.md`, `Duplicate story ID ${s.front.id}`));
     else ctx.stories.set(s.front.id, s);

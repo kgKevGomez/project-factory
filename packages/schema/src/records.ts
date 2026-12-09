@@ -13,6 +13,7 @@ export const StoryId = T.String({ pattern: "^s-[0-9a-f]{4,}$" });
 export const TaskId = T.String({ pattern: "^t[1-9][0-9]*$" });
 export const AcId = T.String({ pattern: "^ac-[1-9][0-9]*$" });
 export const DiscoveryId = T.String({ pattern: "^d-\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+$" });
+export const FeatureId = T.String({ pattern: "^f-[a-z0-9][a-z0-9-]*$" });
 export const SessionId = T.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}-[a-z0-9]{8}$" });
 export const EvidenceId = T.String({ pattern: "^ac-[1-9][0-9]*-[0-9a-f]{4,}$" });
 const Count = T.Integer({ minimum: 0 });
@@ -72,6 +73,20 @@ export const DiscoveryFront = T.Object(
 );
 export type DiscoveryFront = Static<typeof DiscoveryFront>;
 
+// features/<id>.md front matter; the body is free text
+export const FeatureFront = T.Object(
+  {
+    schema: T.Literal(SCHEMA_VERSION),
+    id: FeatureId,
+    title: T.String({ minLength: 1 }),
+    target_date: Nullable(IsoDate),
+    author: T.String(),
+    created: IsoDate,
+  },
+  strict,
+);
+export type FeatureFront = Static<typeof FeatureFront>;
+
 // stories/<id>-<slug>/story.md front matter
 export const AcceptanceCriterion = T.Object(
   { id: AcId, text: T.String({ minLength: 1 }), verify: T.Union([T.Literal("automated"), T.Literal("manual")]) },
@@ -87,6 +102,8 @@ export const StoryFront = T.Object(
     author: T.String(),
     created: IsoDate,
     priority: Count,
+    /** The Feature this story belongs to; absent when it belongs to none. */
+    feature: T.Optional(FeatureId),
     discovery: T.Array(DiscoveryId),
     depends_on: T.Array(StoryId),
     repos: T.Array(T.String()),

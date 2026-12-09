@@ -5,12 +5,12 @@ import { formatRoute, storyHref, type Route, type ViewName } from "./route.ts";
 export const VIEW_LABELS: Record<ViewName, string> = {
   overview: "Overview",
   backlog: "Stories",
-  graph: "Dependencies",
+  graph: "Dependency graph",
   metrics: "Sessions and usage",
   discovery: "Discovery",
 };
 
-export type PaletteGroup = "Views" | "Stories" | "Tasks" | "Drivers" | "Discovery";
+export type PaletteGroup = "Views" | "Stories" | "Features" | "Tasks" | "Drivers" | "Discovery";
 
 export interface PaletteItem {
   key: string;
@@ -32,6 +32,9 @@ export function paletteItems(project: ProjectExport, discovery: DiscoveryExport 
   const stories = [...project.stories].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
   for (const s of stories) {
     items.push({ key: `story:${s.id}`, group: "Stories", id: s.id, label: s.title, hint: s.status.replace("_", " "), href: storyHref(route, s.id) });
+  }
+  for (const f of project.features) {
+    items.push({ key: `feature:${f.id}`, group: "Features", id: f.id, label: f.title, hint: f.target_date ?? "", href: formatRoute({ view: "graph", query: { group: "feature", sel: f.id } }) });
   }
   for (const s of stories) {
     for (const t of s.tasks) {

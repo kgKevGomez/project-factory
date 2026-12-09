@@ -1,4 +1,4 @@
-import type { Evidence, ExportSession, ProjectExport, StoryExport, StorySummary } from "@pf/schema";
+import type { Evidence, ExportSession, FeatureSummary, ProjectExport, StoryExport, StorySummary } from "@pf/schema";
 import { Fragment, useState, type ReactNode } from "react";
 import { useNow } from "../clock.ts";
 import { useData, useStory } from "../data.ts";
@@ -6,6 +6,7 @@ import { commitUrl, isUrl } from "../model/links.ts";
 import { FRICTION_KINDS, frictionTotal } from "../model/friction.ts";
 import { checkDetail, newest, splitEvidence } from "../model/story.ts";
 import { agoShort, effectiveTaskStatus, formatClock, formatSeconds, formatTokens, isInactiveAt, type StoryTask } from "../model/time.ts";
+import { formatRoute } from "../model/route.ts";
 import { setQuery, useStoryHref } from "../router.ts";
 import { Agent, Callout, Chips, Countdown, CopyCommand, Driver, Empty, Icon, Markdown, OutcomePill, Pill, Priority, PrList, Section, StatusDot, StatusPill, StoryLink, StoryId, Tabs, Tokens, Who, flashClass, type TabItem } from "../ui.tsx";
 import "./story.css";
@@ -30,7 +31,7 @@ function useTaskHref(): (id: string, task: string) => string {
 
 // ---- header ----
 
-function Header({ summary, story, flashed }: { summary: StorySummary; story: StoryExport | undefined; flashed: boolean }) {
+function Header({ summary, feature, story, flashed }: { summary: StorySummary; feature: FeatureSummary | null; story: StoryExport | undefined; flashed: boolean }) {
   const blocking = new Set(summary.blocked_by_stories);
   const n = summary.session_count;
   const people: ReactNode[] = [];
@@ -61,6 +62,11 @@ function Header({ summary, story, flashed }: { summary: StorySummary; story: Sto
         <StoryId id={summary.id} />
         <StatusPill status={summary.status} testId="story-status" />
         <Priority value={summary.priority} />
+        {feature ? (
+          <a className="chip feature-chip" href={formatRoute({ view: "backlog", query: { feature: feature.id } })} title={feature.target_date ? `Target date ${feature.target_date}` : "No target date"} data-testid="story-feature">
+            {feature.title}
+          </a>
+        ) : null}
         <Chips items={summary.repos} />
         <Tokens total={summary.tokens.total} className="text-2" />
         <span className="text-2">
@@ -765,7 +771,7 @@ export function StoryView({ project, id, task, mode, query }: { project: Project
 
   return (
     <div className="page sv" data-testid="story-view" data-mode={mode}>
-      <Header summary={summary} story={story} flashed={flash.project.stories.has(id)} />
+      <Header summary={summary} feature={project.features.find((f) => f.id === summary.feature) ?? null} story={story} flashed={flash.project.stories.has(id)} />
       {body}
     </div>
   );

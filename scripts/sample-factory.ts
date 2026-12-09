@@ -14,6 +14,7 @@ import {
   storyDirName,
   writeConfig,
   writeDiscovery,
+  writeFeature,
   writeEvidence,
   writePlan,
   writeSession,
@@ -126,6 +127,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
   const stories = {
     done: story(STORIES.done, "Customer accounts and login", {
       priority: 1,
+      feature: "f-accounts",
       discovery: [d1],
       repos: ["api", "web"],
       ready: { by: KEVIN, at: stamp(20 * DAY) },
@@ -137,6 +139,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
     }),
     progress: story(STORIES.in_progress, "Export invoices as CSV", {
       priority: 1,
+      feature: "f-invoice-export",
       discovery: [d1, d2],
       depends_on: [STORIES.done],
       repos: ["api", "web"],
@@ -150,6 +153,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
     }),
     blocked: story(STORIES.blocked, "Scheduled monthly export", {
       priority: 2,
+      feature: "f-invoice-export",
       discovery: [d2],
       depends_on: [STORIES.in_progress],
       repos: ["api", "web"],
@@ -161,6 +165,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
     }),
     chainEnd: story(STORIES.chain_end, "Email the monthly export to finance", {
       priority: 3,
+      feature: "f-invoice-export",
       depends_on: [STORIES.blocked],
       repos: ["api"],
       ready: { by: KEVIN, at: stamp(2 * DAY) },
@@ -176,6 +181,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
     }),
     ready: story(STORIES.ready, "Configurable invoice number format", {
       priority: 3,
+      feature: "f-invoice-documents",
       repos: ["api"],
       ready: { by: ANA, at: stamp(1 * DAY) },
       open_questions: [
@@ -189,6 +195,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
     }),
     review: story(STORIES.in_review, "Invoice PDF layout", {
       priority: 2,
+      feature: "f-invoice-documents",
       repos: ["web"],
       ready: { by: ANA, at: stamp(8 * DAY) },
       acceptance: [
@@ -320,6 +327,14 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
       },
       body: "# Export workshop\n\n## Findings\n\nTwo teams need the same export, in different currencies.\n\n## Decisions\n\nAmounts follow the customer's currency.\n\n## Open questions\n\nShould exports be audited?\n",
     });
+  });
+
+  await write("pf: add Features", KEVIN, 20 * DAY, (dir) => {
+    const feature = (id: string, title: string, target_date: string | null) =>
+      writeFeature(dir, { front: { schema: 1, id, title, target_date, author: KEVIN, created: day(20 * DAY) }, body: "" });
+    feature("f-accounts", "Customer accounts", null);
+    feature("f-invoice-export", "Invoice export", day(-10 * DAY));
+    feature("f-invoice-documents", "Invoice documents", day(3 * DAY));
   });
 
   const storyBody = (context: string) => `## Context\n\n${context}\n\n## Out of scope\n\nAnything not named in the acceptance criteria.\n`;

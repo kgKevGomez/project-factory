@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { Command, CommanderError } from "commander";
 import { registerDiscovery } from "./commands/discovery.ts";
+import { registerFeatures } from "./commands/features.ts";
 import { registerOutput } from "./commands/output.ts";
 import { registerPlanning } from "./commands/planning.ts";
 import { registerRecords } from "./commands/records.ts";
@@ -32,6 +33,7 @@ const program = new Command("pf")
 
 registerSetup(program);
 registerDiscovery(program);
+registerFeatures(program);
 registerStories(program);
 registerPlanning(program);
 registerWork(program);

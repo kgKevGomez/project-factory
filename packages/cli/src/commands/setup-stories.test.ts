@@ -198,6 +198,73 @@ describe("discovery and stories", () => {
   });
 });
 
+describe("features", () => {
+  test("feature new writes features/<id>.md, refuses an existing id and bad input", async () => {
+    const f = await ok(["feature", "new", "--title", "Invoice export", "--target-date", "2026-12-31"]);
+    expect(f).toMatchObject({ id: "f-invoice-export", title: "Invoice export", target_date: "2026-12-31" });
+    const rec = (await state()).features.find((x) => x.front.id === "f-invoice-export");
+    expect(rec?.front).toEqual({ schema: 1, id: "f-invoice-export", title: "Invoice export", target_date: "2026-12-31", author: "ana@acme.test", created: "2026-12-09" });
+
+    const again = await w.run(["feature", "new", "--title", "Invoice export"]);
+    expect(again.code).toBe(1);
+    expect(str(again.json, "error")).toContain("already exists");
+    const badDate = await w.run(["feature", "new", "--title", "Dates", "--target-date", "2026-02-30"]);
+    expect(badDate.code).toBe(2);
+
+    const custom = await ok(["feature", "new", "--title", "Something else", "--id", "plain"]);
+    expect(str(custom, "id")).toBe("f-plain");
+    expect((await state()).features.find((x) => x.front.id === "f-plain")?.front.target_date).toBeNull();
+  });
+
+  test("feature set changes the title and the target date and removes it with --no-target-date", async () => {
+    await ok(["feature", "new", "--title", "Set me", "--target-date", "2026-12-20"]);
+    await ok(["feature", "set", "f-set-me", "--title", "Set me later"]);
+    let rec = (await state()).features.find((x) => x.front.id === "f-set-me");
+    expect(rec?.front).toMatchObject({ title: "Set me later", target_date: "2026-12-20" });
+    await ok(["feature", "set", "f-set-me", "--target-date", "2027-01-15"]);
+    expect(((await state()).features.find((x) => x.front.id === "f-set-me"))?.front.target_date).toBe("2027-01-15");
+    await ok(["feature", "set", "f-set-me", "--no-target-date"]);
+    rec = (await state()).features.find((x) => x.front.id === "f-set-me");
+    expect(rec?.front).toMatchObject({ title: "Set me later", target_date: null });
+    expect((await w.run(["feature", "set", "f-set-me"])).code).toBe(2);
+    const unknown = await w.run(["feature", "set", "f-nope", "--title", "x"]);
+    expect(unknown.code).toBe(1);
+    expect(str(unknown.json, "error")).toContain("pf feature list");
+  });
+
+  test("stories join and leave a Feature; unknown Features are refused; list, show, status and export carry it", async () => {
+    await ok(["feature", "new", "--title", "Grouped", "--target-date", "2026-12-15"]);
+    const inFeature = await newStory("In a Feature", ["--feature", "f-grouped"]);
+    const later = await newStory("Joins later");
+    expect((await state()).stories.find((x) => x.front.id === inFeature)?.front.feature).toBe("f-grouped");
+
+    const bad = await w.run(["story", "new", "--title", "Nope", "--feature", "f-missing"]);
+    expect(bad.code).toBe(1);
+    expect(str(bad.json, "error")).toContain("pf feature list");
+    const badSet = await w.run(["story", "feature", later, "f-missing"]);
+    expect(badSet.code).toBe(1);
+    expect((await w.run(["story", "feature", later])).code).toBe(2);
+    expect((await w.run(["story", "feature", later, "f-grouped", "--none"])).code).toBe(2);
+
+    await ok(["story", "feature", later, "f-grouped"]);
+    expect((await state()).stories.find((x) => x.front.id === later)?.front.feature).toBe("f-grouped");
+    expect((await ok(["story", "show", later])).feature).toBe("f-grouped");
+    const human = await w.run(["story", "show", later], { json: false });
+    expect(human.stdout).toContain("Feature f-grouped: Grouped");
+    expect(items(await ok(["status"]), "stories").find((x) => str(x, "id") === later)).toMatchObject({ feature: "f-grouped" });
+
+    const list = items(await ok(["feature", "list"]), "features").find((x) => str(x, "id") === "f-grouped");
+    expect(list).toEqual({ id: "f-grouped", title: "Grouped", target_date: "2026-12-15", stories: 2, done: 0 });
+    await ok(["story", "cancel", later]);
+    expect(items(await ok(["feature", "list"]), "features").find((x) => str(x, "id") === "f-grouped")).toMatchObject({ stories: 1 });
+
+    await ok(["story", "feature", inFeature, "--none"]);
+    expect((await state()).stories.find((x) => x.front.id === inFeature)?.front.feature).toBeUndefined();
+    expect((await ok(["story", "show", inFeature])).feature).toBeNull();
+    expect((await w.run(["validate"])).code).toBe(0);
+  });
+});
+
 describe("planning", () => {
   test("task add numbers tasks and records --covers, --blocked-by, --repo and --area", async () => {
     const id = await newStory("Planning");

@@ -8,6 +8,7 @@
     "generated_at",
     "id",
     "title",
+    "feature",
     "author",
     "created",
     "priority",
@@ -43,6 +44,17 @@
     },
     "title": {
       "type": "string"
+    },
+    "feature": {
+      "anyOf": [
+        {
+          "pattern": "^f-[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "author": {
       "type": "string"

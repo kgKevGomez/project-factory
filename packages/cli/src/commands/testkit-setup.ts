@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Command, CommanderError } from "commander";
 import { EXIT, reportError, setJsonMode } from "../output.ts";
 import { registerDiscovery } from "./discovery.ts";
+import { registerFeatures } from "./features.ts";
 import { registerOutput } from "./output.ts";
 import { registerPlanning } from "./planning.ts";
 import { registerSetup } from "./setup.ts";
@@ -20,6 +21,7 @@ async function main(): Promise<void> {
   const program = new Command("pf").exitOverride();
   registerSetup(program);
   registerDiscovery(program);
+  registerFeatures(program);
   registerStories(program);
   registerPlanning(program);
   registerOutput(program);

@@ -5,6 +5,7 @@ export {
   writeConfig,
   writeDiscovery,
   writeEvidence,
+  writeFeature,
   writePlan,
   writeRating,
   writeSession,

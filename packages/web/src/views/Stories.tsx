@@ -1,4 +1,4 @@
-import type { ExportAssignment, ProjectExport, StorySummary } from "@pf/schema";
+import type { ExportAssignment, FeatureSummary, ProjectExport, StorySummary } from "@pf/schema";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNow } from "../clock.ts";
 import { useData } from "../data.ts";
@@ -6,6 +6,8 @@ import { Icon } from "../icons.tsx";
 import {
   COLUMN_LABEL,
   GROUP_BYS,
+  NO_FEATURE,
+  NO_FEATURE_FILTER,
   NO_FILTERS,
   activeFilterCount,
   filterOptions,
@@ -30,7 +32,7 @@ import "./stories.css";
 
 const STATUSES = ["draft", "ready", "blocked", "in_progress", "in_review", "done", "cancelled"] as const;
 
-type FilterKind = "status" | "repo" | "area" | "driver" | "priority";
+type FilterKind = "status" | "repo" | "area" | "driver" | "priority" | "feature";
 type FlagKind = "inactive" | "unverified";
 
 const KIND_LABEL: Record<FilterKind, string> = {
@@ -39,25 +41,27 @@ const KIND_LABEL: Record<FilterKind, string> = {
   area: "Impacted area",
   driver: "Driver",
   priority: "Priority",
+  feature: "Feature",
 };
 const FLAG_LABEL: Record<FlagKind, string> = {
   inactive: "Has an inactive assignment",
   unverified: "Has unverified acceptance criteria",
 };
-const GROUP_LABEL: Record<GroupBy, string> = { status: "Status", priority: "Priority", repo: "Repo", driver: "Driver" };
+const GROUP_LABEL: Record<GroupBy, string> = { status: "Status", priority: "Priority", repo: "Repo", driver: "Driver", feature: "Feature" };
 
 function applyFilters(filters: Filters, patch: Partial<Filters>): void {
   const next = filtersToQuery({ ...filters, ...patch });
   const reset: Record<string, string | null> = {};
-  for (const k of Object.keys(filtersToQuery({ text: "x", status: "x", repo: "x", area: "x", driver: "x", priority: "x", inactive: true, unverified: true }))) {
+  for (const k of Object.keys(filtersToQuery({ text: "x", status: "x", repo: "x", area: "x", driver: "x", priority: "x", feature: "x", inactive: true, unverified: true }))) {
     reset[k] = next[k] ?? null;
   }
   setQuery(reset);
 }
 
-function valueLabel(kind: FilterKind, value: string): string {
+function valueLabel(kind: FilterKind, value: string, features: readonly FeatureSummary[]): string {
   if (kind === "status") return statusLabel(value as (typeof STATUSES)[number]);
   if (kind === "priority") return `P${value}`;
+  if (kind === "feature") return value === NO_FEATURE_FILTER ? NO_FEATURE : (features.find((f) => f.id === value)?.title ?? value);
   return value;
 }
 
@@ -113,6 +117,7 @@ function FilterMenu({ project, filters }: { project: ProjectExport; filters: Fil
     area: opts.areas.map((r) => ({ value: r, label: r })),
     driver: opts.drivers.map((r) => ({ value: r, label: r })),
     priority: opts.priorities.map((p) => ({ value: String(p), label: `P${p}` })),
+    feature: [...opts.features.map((f) => ({ value: f.id, label: f.title })), { value: NO_FEATURE_FILTER, label: NO_FEATURE }],
   };
 
   return (
@@ -137,7 +142,7 @@ function FilterMenu({ project, filters }: { project: ProjectExport; filters: Fil
               {(Object.keys(KIND_LABEL) as FilterKind[]).map((k) => (
                 <button key={k} type="button" role="menuitem" className="menu-item" onClick={() => setStep(k)}>
                   <span className="grow">{KIND_LABEL[k]}</span>
-                  {filters[k] ? <span className="muted xs">{valueLabel(k, filters[k])}</span> : null}
+                  {filters[k] ? <span className="muted xs truncate">{valueLabel(k, filters[k], project.features)}</span> : null}
                 </button>
               ))}
               <div className="menu-sep" role="separator" />
@@ -207,7 +212,7 @@ function Toolbar({
 }) {
   const chips: { key: string; text: string; clear: Partial<Filters> }[] = [];
   for (const k of Object.keys(KIND_LABEL) as FilterKind[]) {
-    if (filters[k]) chips.push({ key: k, text: `${KIND_LABEL[k]}: ${valueLabel(k, filters[k])}`, clear: { [k]: "" } });
+    if (filters[k]) chips.push({ key: k, text: `${KIND_LABEL[k]}: ${valueLabel(k, filters[k], project.features)}`, clear: { [k]: "" } });
   }
   for (const k of Object.keys(FLAG_LABEL) as FlagKind[]) {
     if (filters[k]) chips.push({ key: k, text: FLAG_LABEL[k], clear: { [k]: false } });
@@ -279,11 +284,13 @@ function closedTasks(story: StorySummary): number {
 
 function StoryCard({
   story,
+  featureTitle,
   assignments,
   nowMs,
   flash,
 }: {
   story: StorySummary;
+  featureTitle: string | null;
   assignments: ExportAssignment[];
   nowMs: number;
   flash: ProjectChanges;
@@ -296,7 +303,10 @@ function StoryCard({
         <StoryId id={story.id} />
         <Priority value={story.priority} />
       </div>
-      <div className="story-title">{story.title}</div>
+      <div className="col gap-1">
+        <div className="story-title">{story.title}</div>
+        {featureTitle ? <div className="story-feature muted small truncate" title={featureTitle}>{featureTitle}</div> : null}
+      </div>
       <div className="col gap-1">
         {story.tasks.length > 0 ? (
           <>
@@ -372,14 +382,24 @@ function Board({
           const items = mine.length > 0 ? [...mine, ...g.stories.filter((s) => !heldByMe(s))] : g.stories;
           return (
             <section key={g.key} className="column" data-testid={`backlog-column-${g.key}`} aria-label={g.label}>
-              <h3 className="column-head">
+              <h3 className={`column-head${g.feature || g.key === NO_FEATURE_FILTER ? " two-line" : ""}`}>
                 {g.status ? <StatusDot status={g.status} /> : null}
-                <span className="truncate">{g.label}</span>
+                <span className="head-main">
+                  <span className="truncate">{g.label}</span>
+                  {g.feature?.target_date ? <span className="column-date muted xs truncate">Target {g.feature.target_date}</span> : null}
+                </span>
                 <span className="count">{items.length}</span>
               </h3>
               <div className="column-cards">
                 {items.map((s) => (
-                  <StoryCard key={s.id} story={s} assignments={project.assignments.filter((a) => a.story === s.id)} nowMs={nowMs} flash={flash} />
+                  <StoryCard
+                    key={s.id}
+                    story={s}
+                    featureTitle={g.feature ? null : (project.features.find((f) => f.id === s.feature)?.title ?? null)}
+                    assignments={project.assignments.filter((a) => a.story === s.id)}
+                    nowMs={nowMs}
+                    flash={flash}
+                  />
                 ))}
                 {items.length === 0 ? <p className="column-empty muted small">No stories</p> : null}
               </div>
@@ -445,6 +465,7 @@ function StoryTable({ stories, project, query, nowMs }: { stories: StorySummary[
         </thead>
         <tbody>
           {rows.map((s) => {
+            const feature = project.features.find((f) => f.id === s.feature)?.title ?? "";
             const drivers = [...new Set(project.assignments.filter((a) => a.story === s.id).map((a) => a.driver))];
             const friction = frictionTotal(s.friction);
             return (
@@ -458,8 +479,12 @@ function StoryTable({ stories, project, query, nowMs }: { stories: StorySummary[
               >
                 <td className="title-cell">
                   <div className="story-cell">
-                    <StoryId id={s.id} />
                     <StoryLink id={s.id} className="row-title" title={s.title}>{s.title}</StoryLink>
+                    <div className="story-sub muted xs">
+                      <StoryId id={s.id} />
+                      {feature ? <span aria-hidden="true">·</span> : null}
+                      {feature ? <span className="truncate" title={feature}>{feature}</span> : null}
+                    </div>
                   </div>
                 </td>
                 <td><StatusPill status={s.status} /></td>
@@ -501,7 +526,7 @@ export function Stories({ project, query }: { project: ProjectExport; query: Rec
   const view = query.view === "table" ? "table" : "board";
   const group = groupByFromQuery(query.group);
   const matching = project.stories.filter((s) => matchesFilters(s, project.assignments, filters, nowMs));
-  const groups = groupStories(matching, project.assignments, group, filters.status === "cancelled");
+  const groups = groupStories(matching, project.assignments, group, filters.status === "cancelled", project.features);
   return (
     <div className="page wide stories">
       <Toolbar project={project} filters={filters} shown={matching.length} view={view} group={group} />

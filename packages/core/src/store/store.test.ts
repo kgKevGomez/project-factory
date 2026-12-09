@@ -17,6 +17,7 @@ import {
   storyDirName,
   writeConfig,
   writeEvidence,
+  writeFeature,
   writePlan,
   writeRating,
   writeSession,
@@ -140,6 +141,21 @@ describe("loadState and writers", () => {
     expect(story.evidence).toHaveLength(1);
     expect(findStory(state, "s-0000")).toBeUndefined();
     expect((await readFile(join(dir, "stories", sd, "sessions", "2026-12-09-00263458.json"), "utf8")).endsWith("}\n")).toBe(true);
+  });
+
+  test("Features round trip, and a file whose name differs from its id is a problem", async () => {
+    const dir = await tempDir();
+    const front = { schema: 1 as const, id: "f-invoice-export", title: "Invoice export", target_date: "2026-12-31", author: DRIVER, created: "2026-12-01" };
+    writeFeature(dir, { front, body: "Why.\n" });
+    writeFeature(dir, { front: { ...front, id: "f-a", title: "A", target_date: null }, body: "" });
+    writeStory(dir, "s-7f3a", { ...storyFront(), feature: "f-a" }, "");
+    await writeFile(join(dir, "features", "f-wrong.md"), await readFile(join(dir, "features", "f-a.md"), "utf8"));
+    expect(() => writeFeature(dir, { front: { ...front, id: "nope" }, body: "" })).toThrow();
+    const state = await loadState(dir);
+    expect(state.features.map((f) => f.front.id)).toEqual(["f-a", "f-invoice-export"]);
+    expect(state.features[1]).toEqual({ front, body: "Why.\n" });
+    expect(findStory(state, "s-7f3a")!.front.feature).toBe("f-a");
+    expect(state.problems.map((p) => p.path).filter((p) => p !== "factory.yml")).toEqual(["features/f-wrong.md"]);
   });
 
   test("one invalid task file is one problem and the rest still loads", async () => {

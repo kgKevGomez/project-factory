@@ -7,6 +7,7 @@ type StoryOpts = {
   priority?: number;
   depends_on?: string[];
   discovery?: string[];
+  feature?: string;
   ready?: boolean;
   signoff?: boolean;
   cancelled?: boolean;
@@ -37,6 +38,7 @@ export function story(o: StoryOpts): StoryRecord {
       author: "dev@acme.com",
       created: "2026-12-01",
       priority: o.priority ?? 2,
+      ...(o.feature === undefined ? {} : { feature: o.feature }),
       discovery: o.discovery ?? [],
       depends_on: o.depends_on ?? [],
       repos: [],
@@ -128,6 +130,7 @@ export function state(stories: StoryRecord[], assignments: Assignment[] = [], ar
   return {
     config: { schema: 1, project: "acme", repos: [{ name: "api" }, { name: "web" }], areas: areas.map((name) => ({ name })) },
     discovery: [],
+    features: [],
     stories,
     assignments,
     commit: "deadbeef",

@@ -123,3 +123,23 @@ test("sorting by sessions and friction uses the story's counters", () => {
   expect(frictionTotal(byFriction[0]!.friction)).toBe(Math.max(...project.stories.map((s) => frictionTotal(s.friction))));
   expect(frictionTotal({ human_turns: 1, interruptions: 2, tool_errors: 3, permission_denials: 4, compactions: 5, fail_loops: 6 })).toBe(21);
 });
+
+test("the Feature filter takes a Feature id or none", () => {
+  const withFeature = project.stories.filter((s) => s.feature !== null);
+  const first = project.features[0];
+  if (!first || withFeature.length === 0) throw new Error("the sample has no Feature");
+  expect(ids({ feature: first.id })).toEqual(project.stories.filter((s) => s.feature === first.id && s.status !== "cancelled").map((s) => s.id).sort());
+  expect(ids({ feature: "none" }).every((id) => project.stories.find((s) => s.id === id)?.feature === null)).toBe(true);
+  expect(filtersFromQuery(filtersToQuery({ ...NO_FILTERS, feature: "none" })).feature).toBe("none");
+});
+
+test("grouping by Feature lists Features in export order that have stories, then No Feature", () => {
+  const groups = groupStories(project.stories, project.assignments, "feature", true, project.features);
+  expect(groups.flatMap((g) => g.stories).length).toBe(project.stories.length);
+  const keys = groups.map((g) => g.key);
+  const order = project.features.map((f) => f.id).filter((id) => keys.includes(id));
+  expect(keys.filter((k) => k !== "none")).toEqual(order);
+  if (project.stories.some((s) => s.feature === null)) expect(groups.at(-1)).toMatchObject({ key: "none", label: "No Feature" });
+  expect(groupByFromQuery("feature")).toBe("feature");
+  expect(filterOptions(project).features).toEqual(project.features);
+});

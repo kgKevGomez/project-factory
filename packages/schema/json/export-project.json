@@ -8,6 +8,7 @@
     "generated_at",
     "factory_commit",
     "project",
+    "features",
     "stories",
     "assignments",
     "activity",
@@ -71,6 +72,38 @@
         }
       }
     },
+    "features": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "target_date"
+        ],
+        "properties": {
+          "id": {
+            "pattern": "^f-[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
     "stories": {
       "type": "array",
       "items": {
@@ -79,6 +112,7 @@
         "required": [
           "id",
           "title",
+          "feature",
           "priority",
           "status",
           "depends_on",
@@ -100,6 +134,17 @@
           },
           "title": {
             "type": "string"
+          },
+          "feature": {
+            "anyOf": [
+              {
+                "pattern": "^f-[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "priority": {
             "minimum": 0,

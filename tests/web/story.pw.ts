@@ -5,6 +5,7 @@ test("Story shows status, checklists, acceptance criteria with evidence, tasks, 
   await page.goto(`${url()}/#/story/${S.progress}`);
   await expect(page.getByTestId("story-view")).toBeVisible();
   await expect(page.getByTestId("story-status")).toHaveText(/in progress/i);
+  await expect(page.getByTestId("story-feature")).toHaveText("Invoice export");
   await expect(page.getByTestId("dor-checklist")).toContainText("At least one acceptance criterion");
   await expect(page.getByTestId("dod-checklist")).toContainText("Every task is closed");
 

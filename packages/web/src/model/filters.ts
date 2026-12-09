@@ -1,4 +1,4 @@
-import type { ExportAssignment, ProjectExport, StoryStatus, StorySummary } from "@pf/schema";
+import type { ExportAssignment, FeatureSummary, ProjectExport, StoryStatus, StorySummary } from "@pf/schema";
 import { frictionTotal } from "./friction.ts";
 import { effectiveTaskStatus, isInactiveAt } from "./time.ts";
 
@@ -9,11 +9,15 @@ export interface Filters {
   area: string;
   driver: string;
   priority: string;
+  /** A Feature id, or `none` for stories that belong to no Feature. */
+  feature: string;
   inactive: boolean;
   unverified: boolean;
 }
 
-export const NO_FILTERS: Filters = { text: "", status: "", repo: "", area: "", driver: "", priority: "", inactive: false, unverified: false };
+export const NO_FEATURE_FILTER = "none";
+
+export const NO_FILTERS: Filters = { text: "", status: "", repo: "", area: "", driver: "", priority: "", feature: "", inactive: false, unverified: false };
 
 export function filtersFromQuery(query: Record<string, string>): Filters {
   return {
@@ -23,6 +27,7 @@ export function filtersFromQuery(query: Record<string, string>): Filters {
     area: query.area ?? "",
     driver: query.driver ?? "",
     priority: query.priority ?? "",
+    feature: query.feature ?? "",
     inactive: query.inactive === "1",
     unverified: query.unverified === "1",
   };
@@ -37,6 +42,7 @@ export function filtersToQuery(f: Filters): Record<string, string> {
   if (f.area) q.area = f.area;
   if (f.driver) q.driver = f.driver;
   if (f.priority) q.priority = f.priority;
+  if (f.feature) q.feature = f.feature;
   if (f.inactive) q.inactive = "1";
   if (f.unverified) q.unverified = "1";
   return q;
@@ -79,6 +85,7 @@ export function matchesFilters(
   if (f.area && !story.tasks.some((t) => t.impacted_areas.includes(f.area))) return false;
   if (f.driver && !mine.some((a) => a.driver === f.driver)) return false;
   if (f.priority && String(story.priority) !== f.priority) return false;
+  if (f.feature && (story.feature ?? NO_FEATURE_FILTER) !== f.feature) return false;
   if (f.inactive && !hasInactiveAssignment(story, mine, nowMs)) return false;
   if (f.unverified && !hasUnverifiedAcs(story)) return false;
   return true;
@@ -102,7 +109,7 @@ export const COLUMN_LABEL: Record<BoardColumn, string> = {
   cancelled: "Cancelled",
 };
 
-export const GROUP_BYS = ["status", "priority", "repo", "driver"] as const;
+export const GROUP_BYS = ["status", "priority", "repo", "driver", "feature"] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
 
 export function groupByFromQuery(value: string | undefined): GroupBy {
@@ -114,14 +121,17 @@ export interface StoryGroup {
   label: string;
   /** Set when the group is a status column. */
   status?: BoardColumn;
+  /** Set when the group is a Feature. */
+  feature?: FeatureSummary;
   stories: StorySummary[];
 }
 
 export const NO_ASSIGNMENT = "No assignment";
 export const NO_REPO = "No repo";
+export const NO_FEATURE = "No Feature";
 
 /** A story sits in one group: its first repo, its first assignment's driver. */
-export function groupValue(story: StorySummary, assignments: readonly ExportAssignment[], by: Exclude<GroupBy, "status">): string {
+export function groupValue(story: StorySummary, assignments: readonly ExportAssignment[], by: Exclude<GroupBy, "status" | "feature">): string {
   switch (by) {
     case "priority": return `P${story.priority}`;
     case "repo": return story.repos[0] ?? NO_REPO;
@@ -131,6 +141,7 @@ export function groupValue(story: StorySummary, assignments: readonly ExportAssi
 
 /**
  * Board groups. By status the columns are fixed (cancelled only when `withCancelled`); other groupings list the values that occur.
+ * By Feature the groups are the Features that have stories, in `features` order, then "No Feature" (key `none`).
  * Inside a group stories are ordered by priority, then id.
  */
 export function groupStories(
@@ -138,11 +149,17 @@ export function groupStories(
   assignments: readonly ExportAssignment[],
   by: GroupBy,
   withCancelled: boolean,
+  features: readonly FeatureSummary[] = [],
 ): StoryGroup[] {
   const ordered = sortStories([...stories], "priority", "asc");
   if (by === "status") {
     const cols: BoardColumn[] = withCancelled ? [...BOARD_COLUMNS, "cancelled"] : [...BOARD_COLUMNS];
     return cols.map((c) => ({ key: c, label: COLUMN_LABEL[c], status: c, stories: ordered.filter((s) => columnOf(s.status) === c) }));
+  }
+  if (by === "feature") {
+    const groups: StoryGroup[] = features.map((f) => ({ key: f.id, label: f.title, feature: f, stories: ordered.filter((s) => s.feature === f.id) }));
+    groups.push({ key: NO_FEATURE_FILTER, label: NO_FEATURE, stories: ordered.filter((s) => s.feature === null || !features.some((f) => f.id === s.feature)) });
+    return groups.filter((g) => g.stories.length > 0);
   }
   const groups = new Map<string, StorySummary[]>();
   for (const s of ordered) {
@@ -165,6 +182,7 @@ export interface FilterOptions {
   areas: string[];
   drivers: string[];
   priorities: number[];
+  features: FeatureSummary[];
 }
 
 export function filterOptions(project: ProjectExport): FilterOptions {
@@ -182,7 +200,7 @@ export function filterOptions(project: ProjectExport): FilterOptions {
   }
   for (const a of project.assignments) drivers.add(a.driver);
   const sort = (s: Set<string>) => [...s].sort();
-  return { repos: sort(repos), areas: sort(areas), drivers: sort(drivers), priorities: [...priorities].sort((a, b) => a - b) };
+  return { repos: sort(repos), areas: sort(areas), drivers: sort(drivers), priorities: [...priorities].sort((a, b) => a - b), features: [...project.features] };
 }
 
 export type SortKey = "title" | "status" | "priority" | "tasks" | "acs" | "tokens" | "sessions" | "friction" | "activity";

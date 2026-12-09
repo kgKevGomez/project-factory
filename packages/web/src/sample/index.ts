@@ -6,6 +6,7 @@ import type {
   ExportAssignment,
   ExportBundle,
   ExportSession,
+  FeatureSummary,
   Metrics,
   ModelUsage,
   Overlap,
@@ -87,6 +88,7 @@ interface EvidenceDef {
 
 interface StoryDef {
   id: string;
+  feature?: string;
   title: string;
   author: string;
   createdDaysAgo: number;
@@ -124,6 +126,14 @@ const usage = (model: string, requests: number, input: number, output: number, c
   reasoning,
 });
 
+/** `targetInDays` counts from the sample's "now"; negative means the date has passed. */
+const FEATURES: { id: string; title: string; targetInDays: number | null }[] = [
+  { id: "f-accounts", title: "Customer accounts", targetInDays: null },
+  { id: "f-invoice-export", title: "Invoice export", targetInDays: 10 },
+  { id: "f-reporting", title: "Finance reporting", targetInDays: 24 },
+  { id: "f-invoice-documents", title: "Invoice documents", targetInDays: -3 },
+];
+
 const DISCOVERY = [
   {
     id: "d-2026-11-20-accounts-workshop",
@@ -160,6 +170,7 @@ const DISCOVERY = [
 const STORIES: StoryDef[] = [
   {
     id: "s-7a07",
+    feature: "f-accounts",
     title: "Customer accounts and login",
     author: KEVIN,
     createdDaysAgo: 20,
@@ -239,6 +250,7 @@ const STORIES: StoryDef[] = [
   },
   {
     id: "s-9c09",
+    feature: "f-accounts",
     title: "Audit log for invoice edits",
     author: ANA,
     createdDaysAgo: 25,
@@ -272,6 +284,7 @@ const STORIES: StoryDef[] = [
   },
   {
     id: "s-5e05",
+    feature: "f-invoice-export",
     title: "Invoice data model",
     author: KEVIN,
     createdDaysAgo: 9,
@@ -486,6 +499,7 @@ const STORIES: StoryDef[] = [
   },
   {
     id: "s-8d08",
+    feature: "f-reporting",
     title: "Customer statement page",
     author: KEVIN,
     createdDaysAgo: 12,
@@ -546,6 +560,7 @@ const STORIES: StoryDef[] = [
   },
   {
     id: "s-4d04",
+    feature: "f-invoice-export",
     title: "Export invoices as CSV",
     author: KEVIN,
     createdDaysAgo: 7,
@@ -587,6 +602,7 @@ const STORIES: StoryDef[] = [
   },
   {
     id: "s-fa0f",
+    feature: "f-reporting",
     title: "Finance dashboard",
     author: ANA,
     createdDaysAgo: 5,
@@ -607,6 +623,7 @@ const STORIES: StoryDef[] = [
   },
   {
     id: "s-3c03",
+    feature: "f-invoice-documents",
     title: "Invoice PDF layout",
     author: LI,
     createdDaysAgo: 4,
@@ -649,6 +666,7 @@ const STORIES: StoryDef[] = [
   },
   {
     id: "s-d001",
+    feature: "f-invoice-documents",
     title: "Multi-currency invoices",
     author: LI,
     createdDaysAgo: 2,
@@ -709,6 +727,9 @@ export function buildSample(at: Date): ExportBundle {
   const t0 = at.getTime();
   const iso = (minAgo: number): string => new Date(t0 - minAgo * 60000).toISOString().replace(/\.\d+Z$/, "Z");
   const day = (daysAgo: number): string => iso(daysAgo * 24 * 60).slice(0, 10);
+  const features: FeatureSummary[] = FEATURES.map((f) => ({ id: f.id, title: f.title, target_date: f.targetInDays === null ? null : day(-f.targetInDays) })).sort(
+    (a, b) => (a.target_date ?? "9999").localeCompare(b.target_date ?? "9999") || a.title.localeCompare(b.title),
+  );
   const generated_at = iso(0);
 
   const assignmentOf = (story: string, task: string, def: AssignDef): ExportAssignment => {
@@ -897,6 +918,7 @@ export function buildSample(at: Date): ExportBundle {
     stories.push({
       id: s.id,
       title: s.title,
+      feature: s.feature ?? null,
       priority: s.priority,
       status: storyStatus,
       depends_on: s.dependsOn,
@@ -945,6 +967,7 @@ export function buildSample(at: Date): ExportBundle {
       generated_at,
       id: s.id,
       title: s.title,
+      feature: s.feature ?? null,
       author: s.author,
       created: day(s.createdDaysAgo),
       priority: s.priority,
@@ -995,6 +1018,7 @@ export function buildSample(at: Date): ExportBundle {
         { name: "email" },
       ],
     },
+    features,
     stories,
     assignments,
     activity,

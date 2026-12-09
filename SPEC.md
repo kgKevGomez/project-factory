@@ -51,6 +51,7 @@ Agents work in code repo worktrees and never see a project factory checkout.
 |---|---|---|
 | Project factory | The repository that holds everything below | |
 | Discovery record | Notes from a stakeholder interview, workshop or research, with findings, decisions and questions | Humans |
+| Feature | A named group of stories, with a title and an optional target date. Its state is derived from its stories | Humans |
 | Story | A user story with acceptance criteria (AC) and links to discovery records | Humans |
 | Task | A slice of a story that one agent can take. Every story has at least one. Names the ACs it covers, the code repo and its impacted areas | Whoever holds the story's planning assignment |
 | Impacted areas | The parts of the system a task expects to change: named areas such as `infra`, `database-schema` or `invoices-screen`. Used to warn about tasks that would collide | With the task |
@@ -75,6 +76,8 @@ Agents work in code repo worktrees and never see a project factory checkout.
 factory.yml                          # project name, code repos, areas, assignment lifetime
 discovery/
   d-2026-12-01-billing-interview.md
+features/
+  f-invoice-export.md
 stories/
   s-7f3a-export-invoices/
     story.md
@@ -96,7 +99,7 @@ Rules that keep concurrent writers from conflicting:
 1. One file per record. No index or summary files are stored; they are derived.
 2. Session and evidence files are written once and never edited.
 3. A task file is edited only by the holder of that task's assignment. The task list of a story is changed only by the holder of the story's planning assignment.
-4. Story IDs are `s-` plus four random hex digits, lengthened on collision. Task IDs are `t1`, `t2`, ... within a story, which is safe because of rule 3.
+4. Story IDs are `s-` plus four random hex digits, lengthened on collision. Task IDs are `t1`, `t2`, ... within a story, which is safe because of rule 3. Feature IDs are `f-` plus a slug of the title, chosen when the Feature is created, and `new` refuses an ID that exists.
 
 ## 6. Record formats
 
@@ -115,7 +118,21 @@ stakeholders:
 
 Body sections: Findings, Decisions, Open questions. Which stories cite a record is derived.
 
-### 6.2 Story
+### 6.2 Feature
+
+`features/<id>.md`; the file name is the ID.
+
+```yaml
+id: f-invoice-export
+title: Invoice export
+target_date: 2026-12-31    # or null
+author: kevin@acme.com
+created: 2026-12-09
+```
+
+The body is free text. A Feature holds nothing else: which stories belong to it is the `feature` field on each story, and its state and progress are derived (section 7). A story belongs to at most one Feature. Stories can be reassigned or taken out of a Feature at any time.
+
+### 6.3 Story
 
 ```yaml
 id: s-7f3a
@@ -123,6 +140,7 @@ title: Export invoices as CSV
 author: kevin@acme.com
 created: 2026-12-09
 priority: 2                # 0 highest
+feature: f-invoice-export  # optional; leave it out when the story belongs to no Feature
 discovery: [d-2026-12-01-billing-interview]
 depends_on: [s-2b9c]       # stories that must be done first
 repos: [api, web]
@@ -141,7 +159,7 @@ cancelled: null
 
 Body sections: Context, Out of scope.
 
-### 6.3 Task
+### 6.4 Task
 
 ```yaml
 id: t1
@@ -176,7 +194,7 @@ areas:
 
 The decision is recorded in the assignment and in the session record: the areas, the other tasks, and the driver who accepted. `pf` cannot tell whether an agent really asked, so the record is what makes it visible afterwards.
 
-### 6.4 Session
+### 6.5 Session
 
 ```json
 {
@@ -237,7 +255,7 @@ A human rating (1 to 5) and note can be added later with `session rate`. They ar
 
 Counting human messages that correct the agent needs a classifier and is deferred (see 15).
 
-### 6.5 Evidence
+### 6.6 Evidence
 
 ```json
 {
@@ -291,6 +309,16 @@ The other story statuses follow from the tasks. A story is `in_progress` when a 
 **Definition of Ready**, checked by `story ready` before it stamps the story: at least one AC, each with a `verify` mode.
 
 Linked discovery records, open questions and `repos` are optional and do not hold a story back. The web interface shows open questions on the story so they are not missed.
+
+A Feature has no stored state. It is derived from its stories, leaving cancelled stories out:
+- `done` when every one of them is done (a Feature with no such stories is not done);
+- otherwise `active` when any is in progress or in review;
+- otherwise `blocked` when any is blocked;
+- otherwise `ready` or `draft`, like its most advanced story.
+
+Progress is the number of done stories out of those stories. A Feature may have a target date; whether it has passed is read from the clock.
+
+`validate` reports a story whose `feature` names no Feature, a Feature file whose name does not match its ID, and duplicate Feature IDs, all as errors.
 
 Agents can only start tasks of stories that are ready and not blocked.
 
@@ -387,7 +415,8 @@ All commands accept `--json`.
 |---|---|
 | Setup | `init` (new project factory), `link` (add `.pf.yml` and the agent instructions to a code repo), `doctor` |
 | Discovery | `discovery new` |
-| Stories | `story new`, `story show`, `story ready`, `story signoff`, `story cancel`, `status` (board in the terminal) |
+| Features | `feature new --title <title> [--target-date <YYYY-MM-DD>] [--id <slug>]`, `feature list` (with how many stories are done), `feature set <feature> [--title <title>] [--target-date <YYYY-MM-DD> \| --no-target-date]` |
+| Stories | `story new` (`--feature <feature>` puts it in a Feature), `story feature <story> <feature>` and `story feature <story> --none`, `story show`, `story ready`, `story signoff`, `story cancel`, `status` (board in the terminal) |
 | Planning | `task add`, `task edit`, `task drop` (each takes the planning assignment for the duration) |
 | Work | `tasks` (every task with its status), `tasks --ready-to-start` (only those that can be started now, by priority), `start [--accept-overlap]`, `renew`, `finish --outcome`, `start --take-over`, `assignments` |
 | Records | `plan attach`, `pr link`, `pr sync`, `session import`, `session rate`, `evidence add`, `task close` |
@@ -435,16 +464,18 @@ The export is data only. It contains no part of the web interface.
 ```
 dist/
   project.json             # project, generated_at, factory_commit, schema_version,
-                           # story summaries, live assignments, activity, metrics
+                           # Features, story summaries, live assignments, activity, metrics
   stories/<id>.json        # story, tasks, sessions, evidence, discovery links, timeline
   discovery.json
 ```
 
-Story summary in `project.json`: ID, title, priority, derived status, `depends_on`, AC states, total tokens, session count, active time, friction totals, last activity, and one line per task (ID, title, status, `blocked_by`, repo, impacted areas, assignment driver, model and expiry, PR URLs and states). The backlog, dependency and active views need no other file.
+Features in `project.json`: ID, title and target date, sorted by target date (none last), then title. Their state and progress are not exported; readers derive them from the story summaries.
+
+Story summary in `project.json`: ID, title, Feature (an ID or null), priority, derived status, `depends_on`, AC states, total tokens, session count, active time, friction totals, last activity, and one line per task (ID, title, status, `blocked_by`, repo, impacted areas, assignment driver, model and expiry, PR URLs and states). The backlog, dependency and active views need no other file.
 
 Activity in `project.json`: the last 200 project factory commits (time, author, subject).
 
-Metrics in `project.json`: tokens by model, by story and by driver; time from ready to done; share of sessions by outcome; friction per session over time; stories with reported but unverified ACs; inactive assignments.
+Metrics in `project.json`: `metrics.sessions` with one entry per session (story, task, driver, agent, outcome, end time, active time, tokens, friction); tokens by model, by story and by driver; time from ready to done; share of sessions by outcome; friction per session over time; stories with reported but unverified ACs; inactive assignments.
 
 The format carries `schema_version` and its JSON Schema lives in the toolkit, which is the contract the web interface is built against.
 
@@ -485,7 +516,7 @@ Every view sits in the same frame:
 
 - **Sidebar.** The five views, with a count on Overview (what needs attention) and on Stories (stories not yet done). Below: whether the change feed is live, the time of the data, and the theme switch.
 - **Top bar.** The name of the view, the search, and "View as".
-- **Search (command palette).** Opened from the top bar, with Cmd+K or Ctrl+K, or with `/`. It jumps to a view, a story, a task, a driver (the stories that driver holds) or a discovery record.
+- **Search (command palette).** Opened from the top bar, with Cmd+K or Ctrl+K, or with `/`. It jumps to a view, a story, a Feature, a task, a driver (the stories that driver holds) or a discovery record.
 - **View as.** The reader picks a driver; that driver's work then comes first in lists and is marked. The site has no login, so this is a preference kept in the browser and nothing more.
 - **Story side panel.** A link to a story or task opens it in a panel over the current view, so the view and its filters stay as they are. The address names the story (`?story=<id>&task=<task>`), so it can be shared; the panel can be opened as a page.
 
@@ -495,14 +526,14 @@ Every view sits in the same frame:
 |---|---|---|
 | Overview | `#/overview` (default) | What needs a driver now, who is working, what can start next |
 | Stories | `#/backlog` | Every story, as a board or a table |
-| Dependencies | `#/graph` | What waits on what, and what blocks the most |
+| Dependency graph | `#/graph` | Everything that is going on: every story and task, what waits on what, grouped by Feature or by state |
 | Sessions and usage | `#/metrics` | Where tokens go and where agents struggle |
 | Discovery | `#/discovery` | Discovery records and open questions |
 | Story | `#/story/<id>` | One story: what is left until Done, with its evidence, tasks and sessions |
 | Task | `#/story/<id>/<task>` | A panel inside the story view |
 
 **Overview.** The landing page.
-- A strip with the stories by status, the ACs by state, and four counts: needs attention, working now, ready to start, in review.
+- A strip with the stories by status, how many Features are done, the ACs by state, and four counts: needs attention, working now, ready to start, in review.
 - **Needs attention**: one ranked list, derived from the export in the browser. In order:
   1. inactive assignments;
   2. errors found by `pf validate`;
@@ -518,20 +549,24 @@ Every view sits in the same frame:
 - **Ready to start**: the tasks an agent can be given now, by story priority and then by how many tasks each unblocks, with a warning on those that share an impacted area with work in progress.
 - **Recent activity**: the project factory's commits, grouped by day, with repeats merged.
 
-**Stories.** A board with the columns Draft, Ready, Blocked, In progress, In review and Done; the board can also be grouped by priority, repo or driver. Cancelled stories are hidden unless asked for. Each card shows:
+**Stories.** A board with the columns Draft, Ready, Blocked, In progress, In review and Done; the board can also be grouped by Feature, priority, repo or driver. Cancelled stories are hidden unless asked for. Each card shows:
 - ID, title and priority;
 - a bar of the tasks by status, and how many are closed;
 - how many ACs are verified;
 - the driver and agent of each assignment, an inactive one marked as such;
 - the stories that block it, open questions, tokens used and the last activity.
 
-One search field, and filters added from a menu: status, repo, impacted area, driver, priority, "has an inactive assignment", "has unverified ACs". The same data is available as a sortable table that also shows sessions and friction.
+One search field, and filters added from a menu: status, Feature, repo, impacted area, driver, priority, "has an inactive assignment", "has unverified ACs". The same data is available as a sortable table that also shows the Feature, sessions and friction.
 
-**Dependencies.** A graph of stories, fitted to the canvas. A node is a story with its task bar; expanding it shows its tasks inside. Edges are `depends_on` between stories and `blocked_by` between tasks.
+**Dependency graph.** Every story that is not cancelled is on the canvas, with its tasks inside it, laid out left to right. Edges are `depends_on` between stories and `blocked_by` between tasks.
+- Frames group the stories, with a switch:
+  - by Feature: one frame per Feature with its state, how many of its stories are done, and its target date (marked when the date has passed and the Feature is not done); stories in no Feature share one frame;
+  - by state: Done, Active (in progress and in review), Ready to start, Blocked, Draft.
+- Done stories start collapsed to one line; every other story shows its tasks. A story can be collapsed or expanded, and so can all of them.
 - Each unfinished story shows how many stories wait on it, and the longest chain of unfinished stories is drawn stronger.
-- Selecting a node highlights everything it waits on and everything that waits on it, and lists both.
+- Selecting a story, a task or a frame highlights it with everything it waits on and everything that waits on it, and a card lists both.
 - Assigned tasks carry the driver and the agent. Tasks that are ready to start are marked, with a warning on those that share an impacted area with a task in progress.
-- Stories with no dependency either way are listed beside the canvas. Done and cancelled stories are hidden by default.
+- Cancelled stories are hidden unless asked for, and done stories can be hidden.
 
 **Sessions and usage.** Token counts only; no money anywhere.
 - Headline numbers: tokens, sessions and the share completed, active time, tokens per done story, ready-to-done time.
@@ -541,7 +576,7 @@ One search field, and filters added from a menu: status, repo, impacted area, dr
 
 **Discovery.** Every open question in the project, grouped by story, with stories that are ready or under way first. Below, the discovery records as a list with search and a filter by kind, and the selected record with its stakeholders, the stories that cite it, and its text.
 
-**Story.** A header with status, priority, repos, tokens, sessions, and who created, readied and signed off the story. Then "Left until Done": the Definition of Done as four checks, each with a count (for a draft story, the Definition of Ready instead). The rest is in tabs:
+**Story.** A header with status, priority, Feature, repos, tokens, sessions, and who created, readied and signed off the story. Then "Left until Done": the Definition of Done as four checks, each with a count (for a draft story, the Definition of Ready instead). The rest is in tabs:
 - **Acceptance**: one row per AC with its state, the tasks that cover it, the agent completion report and the verified evidence. A row opens to show every evidence item, linking to the commit, PR or artifact.
 - **Tasks**: status, what each covers and waits on, assignment, impacted areas with overlaps, PRs. Selecting a task opens its panel: text, assignment details, sessions, and the command to start or take over the task when one applies.
 - **Sessions**: one row per session with driver, agent, outcome, active time, tokens, friction and rating. A row opens to the tokens per agent, friction by kind, code facts, session notes and the plan.
@@ -569,7 +604,7 @@ The toolkit is one Bun workspace with the packages `schema`, `core` (store, assi
 Suggested order:
 
 1. **Coordination**: components 1 to 5 and 7, without sessions or evidence. Result: agents on several machines can pick, start, split and finish tasks.
-2. **Export and web interface**: components 8, 11 and 12 with the Overview, Stories, Dependencies, Discovery and Story views. Result: each developer can see the backlog and the work in progress, live, on their own machine.
+2. **Export and web interface**: components 8, 11 and 12 with the Overview, Stories, Dependency graph, Discovery and Story views. Result: each developer can see the backlog and the work in progress, live, on their own machine.
 3. **Session records**: component 6 for Claude Code and omp, then Codex, then Copilot; the session panels and the Sessions and usage view.
 4. **Evidence**: evidence commands, agent completion reports, the Definition of Done, component 10, and the evidence panels.
 

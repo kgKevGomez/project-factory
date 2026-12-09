@@ -80,6 +80,35 @@ function rich(): FactoryState {
 
 const prStates = { "https://gh/pr/2": { state: "open" as const, merged_sha: null } };
 
+describe("Features in the export", () => {
+  const feature = (id: string, title: string, target_date: string | null) => ({
+    front: { schema: 1 as const, id, title, target_date, author: "pm@acme.com", created: "2026-12-01" },
+    body: "",
+  });
+
+  test("features are sorted by target date with none last, then title, and stories carry their Feature", () => {
+    const st = state([story({ id: "s-0001", feature: "f-b" }), story({ id: "s-0002" }), story({ id: "s-0003", feature: "f-gone" })]);
+    st.features = [feature("f-z", "Zed", null), feature("f-a", "Alpha", null), feature("f-late", "Late", "2026-12-20"), feature("f-b", "Bravo", "2026-12-01"), feature("f-c", "Charlie", "2026-12-20")];
+    const b = buildExport(st, { at: AT });
+    expect(b.project.features.map((f) => [f.id, f.target_date])).toEqual([
+      ["f-b", "2026-12-01"],
+      ["f-c", "2026-12-20"],
+      ["f-late", "2026-12-20"],
+      ["f-a", null],
+      ["f-z", null],
+    ]);
+    expect(b.project.stories.map((s) => [s.id, s.feature])).toEqual([
+      ["s-0001", "f-b"],
+      ["s-0002", null],
+      ["s-0003", null],
+    ]);
+    expect(b.stories["s-0001"]!.feature).toBe("f-b");
+    expect(b.stories["s-0002"]!.feature).toBeNull();
+    expect(check(ProjectExport, b.project).ok).toBe(true);
+    expect(check(StoryExport, b.stories["s-0001"]).ok).toBe(true);
+  });
+});
+
 describe("buildExport", () => {
   const bundle = buildExport(rich(), { at: AT, prStates });
 

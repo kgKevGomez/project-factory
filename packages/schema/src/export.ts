@@ -8,6 +8,7 @@ import {
   DiscoveryId,
   DiscoveryKind,
   Evidence,
+  FeatureId,
   Friction,
   IsoDate,
   IsoDateTime,
@@ -103,10 +104,17 @@ export type TaskSummary = Static<typeof TaskSummary>;
 
 export const AcCounts = T.Object({ none: Count, reported: Count, verified: Count }, strict);
 
+export const FeatureSummary = T.Object(
+  { id: FeatureId, title: T.String(), target_date: Nullable(IsoDate) },
+  strict,
+);
+export type FeatureSummary = Static<typeof FeatureSummary>;
+
 export const StorySummary = T.Object(
   {
     id: StoryId,
     title: T.String(),
+    feature: Nullable(FeatureId),
     priority: Count,
     status: StoryStatus,
     depends_on: T.Array(StoryId),
@@ -176,6 +184,8 @@ export const ProjectExport = T.Object(
     generated_at: IsoDateTime,
     factory_commit: T.String(),
     project: T.Object({ name: T.String(), repos: T.Array(T.String()), areas: T.Array(Area) }, strict),
+    /** Sorted by target date (none last), then title. */
+    features: T.Array(FeatureSummary),
     stories: T.Array(StorySummary),
     assignments: T.Array(ExportAssignment),
     activity: T.Array(ActivityEntry),
@@ -217,6 +227,7 @@ export const StoryExport = T.Object(
     generated_at: IsoDateTime,
     id: StoryId,
     title: T.String(),
+    feature: Nullable(FeatureId),
     author: T.String(),
     created: IsoDate,
     priority: Count,

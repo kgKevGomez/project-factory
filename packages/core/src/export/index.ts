@@ -122,7 +122,11 @@ const sortedSessions = (s: StoryRecord): Session[] =>
   [...s.sessions].sort((a, b) => cmp(a.assignment.assigned_at, b.assignment.assigned_at) || cmp(a.id, b.id));
 const sortedEvidence = (s: StoryRecord): Evidence[] => [...s.evidence].sort((a, b) => cmp(a.created_at, b.created_at) || cmp(a.id, b.id));
 
-function storySummary(s: StoryRecord, d: Derived, at: Date, prStates: PrStates): StorySummary {
+/** The Feature a story names, or null when it names none or one that does not exist (validation reports that). */
+const featureOf = (state: FactoryState, s: StoryRecord): string | null =>
+  s.front.feature !== undefined && state.features.some((f) => f.front.id === s.front.feature) ? s.front.feature : null;
+
+function storySummary(state: FactoryState, s: StoryRecord, d: Derived, at: Date, prStates: PrStates): StorySummary {
   const id = s.front.id;
   const tokens = emptyTokens();
   const friction = emptyFriction();
@@ -137,6 +141,7 @@ function storySummary(s: StoryRecord, d: Derived, at: Date, prStates: PrStates):
   return {
     id,
     title: s.front.title,
+    feature: featureOf(state, s),
     priority: s.front.priority,
     status: d.storyStatus(id),
     depends_on: s.front.depends_on,
@@ -215,6 +220,7 @@ function storyExport(state: FactoryState, s: StoryRecord, d: Derived, at: Date, 
     generated_at: iso(at),
     id,
     title: s.front.title,
+    feature: featureOf(state, s),
     author: s.front.author,
     created: s.front.created,
     priority: s.front.priority,
@@ -311,7 +317,11 @@ export function buildExport(state: FactoryState, opts: { at: Date; prStates?: Pr
     generated_at,
     factory_commit: state.commit,
     project: { name: state.config.project, repos: state.config.repos.map((r) => r.name), areas: state.config.areas },
-    stories: ordered.map((s) => storySummary(s, d, at, prStates)),
+    features: state.features
+      .filter((f, i) => state.features.findIndex((x) => x.front.id === f.front.id) === i)
+      .map((f) => ({ id: f.front.id, title: f.front.title, target_date: f.front.target_date }))
+      .sort((a, b) => (a.target_date === null ? 1 : 0) - (b.target_date === null ? 1 : 0) || cmp(a.target_date ?? "", b.target_date ?? "") || cmp(a.title, b.title) || cmp(a.id, b.id)),
+    stories: ordered.map((s) => storySummary(state, s, d, at, prStates)),
     assignments: [...state.assignments]
       .sort((a, b) => cmp(a.payload.story, b.payload.story) || cmp(a.payload.task, b.payload.task))
       .map((a) => exportAssignment(a, at)),

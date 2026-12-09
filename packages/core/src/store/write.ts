@@ -4,6 +4,7 @@ import {
   DiscoveryFront,
   Evidence,
   FactoryConfig,
+  FeatureFront,
   parse,
   Session,
   SessionRating,
@@ -43,6 +44,11 @@ export function writeConfig(dir: string, config: FactoryConfig): string {
 export function writeDiscovery(dir: string, record: { front: DiscoveryFront; body: string }): string {
   const front = parse(DiscoveryFront, record.front, "discovery record");
   return put(join(dir, "discovery", `${front.id}.md`), formatFrontMatter(front, record.body), false);
+}
+
+export function writeFeature(dir: string, record: { front: FeatureFront; body: string }): string {
+  const front = parse(FeatureFront, record.front, "Feature");
+  return put(join(dir, "features", `${front.id}.md`), formatFrontMatter(front, record.body), false);
 }
 
 export function writeStory(dir: string, storyDir: string, front: StoryFront, body: string): string {

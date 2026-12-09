@@ -31,6 +31,14 @@ function storyBars(project: ProjectExport) {
   return { stories, acs, storyTotal: stories.reduce((n, p) => n + p.value, 0), acTotal: ac.verified + ac.reported + ac.none };
 }
 
+/** A Feature is done when it has stories and every one that is not cancelled is done. */
+function featuresDone(project: ProjectExport): number {
+  return project.features.filter((f) => {
+    const own = project.stories.filter((s) => s.feature === f.id && s.status !== "cancelled");
+    return own.length > 0 && own.every((s) => s.status === "done");
+  }).length;
+}
+
 function Strip({ project, attentionTone, attention, live, ready, nowMs }: { project: ProjectExport; attentionTone: string | undefined; attention: number; live: number; ready: number; nowMs: number }) {
   const { stories, acs, storyTotal, acTotal } = storyBars(project);
   const inReview = project.stories.filter((s) => s.status !== "cancelled" && s.tasks.some((t) => effectiveTaskStatus(t, nowMs) === "in_review")).length;
@@ -43,6 +51,11 @@ function Strip({ project, attentionTone, attention, live, ready, nowMs }: { proj
         </div>
         <SegBar parts={stories} label="Stories by status" />
         <Legend items={stories.filter((p) => p.value > 0).map((p) => ({ label: `${statusLabel(p.key as StoryStatus)} ${p.value}`, tone: p.tone }))} />
+        {project.features.length > 0 ? (
+          <span className="muted small" data-testid="strip-features">
+            {project.features.length} {project.features.length === 1 ? "Feature" : "Features"}, {featuresDone(project)} done
+          </span>
+        ) : null}
       </div>
       <div className="strip-block">
         <div className="row between">

@@ -57,3 +57,19 @@ test("Stories table has a row per story", async ({ page }) => {
   await expect(page.getByTestId(`story-row-${S.cancelled}`)).toHaveCount(0);
   await shot(page, "backlog-table");
 });
+
+test("Stories can be grouped and filtered by Feature", async ({ page }) => {
+  await page.goto(`${url()}/#/backlog?group=feature`);
+  const invoiceExport = page.getByTestId("backlog-column-f-invoice-export");
+  await expect(invoiceExport).toContainText("Invoice export");
+  for (const id of [S.progress, S.blocked, S.chainEnd]) await expect(invoiceExport.getByTestId(`story-card-${id}`)).toBeVisible();
+  await expect(invoiceExport.locator("[data-testid^='story-card-']")).toHaveCount(3);
+  await expect(page.getByTestId("backlog-column-none").getByTestId(`story-card-${S.draft}`)).toBeVisible();
+  await shot(page, "backlog-features");
+
+  await page.goto(`${url()}/#/backlog?feature=f-invoice-documents`);
+  await expect(page.getByTestId("filter-chip-feature")).toContainText("Feature: Invoice documents");
+  await expect(page.locator("[data-testid^='story-card-']")).toHaveCount(2);
+  await expect(page.getByTestId(`story-card-${S.review}`)).toBeVisible();
+  await expect(page.getByTestId(`story-card-${S.ready}`)).toBeVisible();
+});

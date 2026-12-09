@@ -5,6 +5,7 @@ import type {
   DiscoveryFront,
   Evidence,
   FactoryConfig,
+  FeatureFront,
   Session,
   SessionRating,
   StoryFront,
@@ -13,6 +14,12 @@ import type {
 
 export interface DiscoveryRecord {
   front: DiscoveryFront;
+  body: string;
+}
+
+export interface FeatureRecord {
+  front: FeatureFront;
+  /** Free text. */
   body: string;
 }
 
@@ -45,6 +52,7 @@ export interface Assignment {
 export interface FactoryState {
   config: FactoryConfig;
   discovery: DiscoveryRecord[];
+  features: FeatureRecord[];
   stories: StoryRecord[];
   /** Live and inactive assignments, including planning assignments. Empty when loaded without the remote. */
   assignments: Assignment[];

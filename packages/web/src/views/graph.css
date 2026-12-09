@@ -1,34 +1,50 @@
-/* Dependencies: a full-height canvas, a toolbar above it and a narrow column on the right. */
+/* Dependencies: a toolbar and a full-height canvas; the selection floats inside the canvas. */
 .graph-page { gap: var(--sp-3); min-height: 480px; }
-.graph-toolbar { display: flex; align-items: center; gap: var(--sp-3); flex: none; min-height: var(--ctl-h); }
+.graph-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); flex: none; min-height: var(--ctl-h); }
+.graph-toolbar .btn { height: var(--ctl-h); }
 .graph-toggle { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; color: var(--text); }
 .graph-toggle input { margin: 0; accent-color: var(--ink); }
-.graph-foot { position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: var(--sp-2); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); pointer-events: none; }
-.graph-hint { font-size: var(--fs-sm); color: var(--muted); }
+.graph-canvas-wrap { position: relative; flex: 1 1 0; min-height: 0; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.graph-svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.graph-svg:active { cursor: grabbing; }
+.graph-view { transform-origin: 0 0; }
+.graph-view.animating { transition: transform 200ms ease; }
+.graph-canvas-wrap { container-type: inline-size; }
+.graph-foot { position: absolute; left: var(--sp-3); right: 148px; bottom: var(--sp-3); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); pointer-events: none; }
+.graph-hint { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.graph-key { display: flex; align-items: center; gap: var(--sp-4); margin-left: auto; }
+.graph-key .legend { flex-wrap: nowrap; gap: var(--sp-3); }
+@container (max-width: 1160px) { .graph-hint { display: none; } }
 .graph-chain-key { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
 .graph-chain-key svg { width: 16px; height: 4px; flex: none; }
 .graph-chain-key line { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
-
-.graph-body { flex: 1 1 0; min-height: 0; display: flex; gap: var(--sp-3); }
-.graph-canvas-wrap { position: relative; flex: 1 1 0; min-width: 0; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
-.graph-svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
-.graph-svg:active { cursor: grabbing; }
-.graph-controls { position: absolute; top: var(--sp-3); right: var(--sp-3); display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
+.graph-controls { position: absolute; right: var(--sp-3); bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
 .graph-controls .icon-btn { width: 24px; height: 24px; font-size: var(--fs-lg); line-height: 1; }
 .graph-controls .btn { height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
 .graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 
-.graph-side { flex: none; width: 264px; display: flex; flex-direction: column; gap: var(--sp-6); overflow: auto; min-height: 0; }
-.graph-detail { display: flex; flex-direction: column; gap: var(--sp-3); }
-.graph-detail-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.graph-detail { position: absolute; top: var(--sp-3); right: var(--sp-3); width: 280px; max-height: calc(100% - var(--sp-6) - var(--sp-6)); overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.graph-detail.left { right: auto; left: var(--sp-3); }
 .graph-detail-title { font-weight: var(--fw-medium); line-height: var(--lh-tight); }
 .graph-related { display: flex; flex-direction: column; gap: var(--sp-1); }
 .graph-related li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-sm); }
 .graph-related a { flex: none; color: var(--link); padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-sm); font-family: var(--font-mono); font-size: var(--fs-sm); background: var(--surface); }
 .graph-related a:hover { background: var(--surface-2); text-decoration: none; }
-.graph-unconnected-row { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); color: var(--text); }
-.graph-unconnected-row:hover { background: var(--surface-2); text-decoration: none; }
-.graph-unconnected-row .truncate { color: var(--text); }
+
+/* frames: quiet containers around the stories of a Feature or a state */
+.gframe .frame-box { fill: none; stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 5 4; }
+.gframe.selected .frame-box { stroke: var(--ink); stroke-dasharray: none; stroke-width: 1.5; }
+.gframe.faded { opacity: 0.35; }
+.gframe .frame-head { cursor: pointer; outline: none; }
+.gframe .frame-hit { fill: transparent; }
+.gframe .frame-head:hover .frame-hit { fill: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.gframe .frame-head:focus-visible .frame-hit { stroke: var(--focus); stroke-width: 2; }
+.gframe text { pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; font: var(--fw-regular) var(--fs-xs) var(--font-sans); fill: var(--muted); }
+.gframe .f-title { font: var(--fw-medium) var(--fs-md) var(--font-sans); fill: var(--text); }
+.gframe .f-meta, .gframe .f-due { fill: var(--muted); }
+.gframe .f-late { fill: var(--warn); font-weight: var(--fw-medium); }
+.gframe .f-empty { font-size: var(--fs-sm); fill: var(--muted); }
+.gframe .track { fill: var(--surface-3); }
 
 /* nodes */
 .gnode { cursor: pointer; outline: none; }
@@ -42,12 +58,12 @@
 .gnode.faded { opacity: 0.3; }
 .gnode text { font: var(--fw-regular) var(--fs-sm) var(--font-sans); fill: var(--text-2); pointer-events: none; }
 .gnode .t-id { font: var(--fw-regular) var(--fs-sm) var(--font-mono); fill: var(--muted); }
+.gnode .t-prio { font: var(--fw-regular) var(--fs-xs) var(--font-mono); fill: var(--muted); }
+.gnode .t-blocks { font: var(--fw-medium) var(--fs-xs) var(--font-sans); fill: var(--text-2); }
 .gnode .t-title { font: var(--fw-medium) var(--fs-sm) var(--font-sans); fill: var(--text); }
 .gnode .t-meta { font: var(--fw-regular) var(--fs-xs) var(--font-sans); fill: var(--muted); }
 .gnode .t-status { font: var(--fw-medium) var(--fs-xs) var(--font-sans); fill: var(--text-2); }
 .gnode .t-agent { font: var(--fw-regular) var(--fs-xs) var(--font-mono); fill: var(--muted); }
-.gnode .t-pill { font: var(--fw-medium) var(--fs-xs) var(--font-sans); fill: var(--text-2); }
-.gnode .pill-bg { fill: var(--surface-2); stroke: var(--border); }
 .gnode .ready-bg { fill: none; stroke: var(--tone); }
 .gnode text.ready-text { fill: var(--tone); font: var(--fw-medium) var(--fs-xs) var(--font-sans); }
 .gnode .warn-mark { fill: none; stroke: var(--tone); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

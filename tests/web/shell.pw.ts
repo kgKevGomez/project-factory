@@ -10,7 +10,7 @@ test("the sidebar leads to every view and the overview is the landing page", asy
 
   const views: [string, string, RegExp][] = [
     ["nav-backlog", "Stories", /#\/backlog/],
-    ["nav-graph", "Dependencies", /#\/graph/],
+    ["nav-graph", "Dependency graph", /#\/graph/],
     ["nav-metrics", "Sessions and usage", /#\/metrics/],
     ["nav-discovery", "Discovery", /#\/discovery/],
     ["nav-overview", "Overview", /#\/overview/],
@@ -25,7 +25,7 @@ test("the sidebar leads to every view and the overview is the landing page", asy
 
 test("the command palette opens a story in the side panel over the current view, and Escape closes it", async ({ page }) => {
   await page.goto(`${url()}/#/graph`);
-  await expect(page.getByTestId("view-title")).toHaveText("Dependencies");
+  await expect(page.getByTestId("view-title")).toHaveText("Dependency graph");
   await page.keyboard.press("Control+k");
   await expect(page.getByTestId("palette")).toBeVisible();
   await page.getByTestId("palette-input").fill(S.ready);
@@ -38,7 +38,7 @@ test("the command palette opens a story in the side panel over the current view,
   const panel = page.getByTestId("story-panel");
   await expect(panel.getByTestId("story-view")).toBeVisible();
   await expect(panel).toContainText("Configurable invoice number format");
-  await expect(page.getByTestId("view-title")).toHaveText("Dependencies");
+  await expect(page.getByTestId("view-title")).toHaveText("Dependency graph");
 
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);

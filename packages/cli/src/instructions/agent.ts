@@ -43,7 +43,7 @@ Run \`pf tasks --ready-to-start --json\`. Reply with at most five tasks in the o
 ### start <story>/<task>
 
 1. Run \`pf start <story>/<task> --json\`.
-2. Exit 0: run \`pf story show <story> --json\` and reply with the task brief: the task's title, the acceptance criteria it covers (ID and text), its impacted areas, its handoff notes, and when the assignment expires.
+2. Exit 0: run \`pf story show <story> --json\` and reply with the task brief: the task's title, the Feature its story belongs to (if any), the acceptance criteria it covers (ID and text), its impacted areas, its handoff notes, and when the assignment expires.
 3. Exit 3: the task shares an impacted area with a task in progress. Reply \`driver decision needed\` with the overlaps (area, other task, its driver). Do not retry. Only when the request itself says the driver accepted the overlap, run \`pf start <story>/<task> --accept-overlap --json\`.
 4. Exit 4: someone else holds the assignment, or it is inactive. Reply \`driver decision needed\` with who holds it. Use \`--take-over\` only when the request itself says the driver asked for a take over.
 5. Any other exit code: reply \`failed\` with the error.
@@ -63,6 +63,10 @@ Run \`pf evidence add <story> --ac <ac id> --kind <kind> --statement "<statement
 ### finish <outcome>: <notes>
 
 Run \`pf finish --outcome <completed|handed_off|abandoned|failed> --notes "<notes>" --json\`. The notes are the session notes. Reply with the session IDs, how many evidence items were filed, whether the task was closed, and any acceptance criteria listed in \`missing_report_acs\` (they have no evidence yet).
+
+## Features
+
+A Feature is a named group of stories with a title and an optional target date. Only run these when the request asks for them: \`pf feature list --json\`, \`pf feature new --title "<title>" [--target-date <YYYY-MM-DD>] --json\`, \`pf feature set <feature> [--title "<title>"] [--target-date <YYYY-MM-DD> | --no-target-date] --json\`, \`pf story feature <story> <feature> --json\` and \`pf story feature <story> --none --json\`. \`pf story new\` takes \`--feature <feature>\`.
 
 ## Reply
 
