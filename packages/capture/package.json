@@ -1,0 +1,9 @@
+{
+  "name": "@pf/capture",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@pf/schema": "workspace:*"
+  }
+}

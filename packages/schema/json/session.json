@@ -1,0 +1,374 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/session.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "story",
+    "task",
+    "driver",
+    "model",
+    "assignment",
+    "started_at",
+    "ended_at",
+    "active_seconds",
+    "outcome",
+    "models",
+    "plan",
+    "skills",
+    "tools",
+    "subagents",
+    "code",
+    "friction",
+    "session_notes",
+    "missing_report_acs",
+    "transcript"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "type": "number"
+    },
+    "id": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}-[a-z0-9]{8}$",
+      "type": "string"
+    },
+    "story": {
+      "pattern": "^s-[0-9a-f]{4,}$",
+      "type": "string"
+    },
+    "task": {
+      "pattern": "^t[1-9][0-9]*$",
+      "type": "string"
+    },
+    "driver": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "assignment": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "assigned_at",
+        "finished_at",
+        "took_over_from",
+        "accepted_overlaps"
+      ],
+      "properties": {
+        "assigned_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+          "type": "string"
+        },
+        "finished_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+          "type": "string"
+        },
+        "took_over_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accepted_overlaps": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "area",
+              "with",
+              "by"
+            ],
+            "properties": {
+              "area": {
+                "type": "string"
+              },
+              "with": {
+                "pattern": "^s-[0-9a-f]{4,}/t[1-9][0-9]*$",
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "active_seconds": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "outcome": {
+      "anyOf": [
+        {
+          "const": "completed",
+          "type": "string"
+        },
+        {
+          "const": "handed_off",
+          "type": "string"
+        },
+        {
+          "const": "abandoned",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "type": "string"
+        }
+      ]
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "requests",
+          "input",
+          "output",
+          "cache_read",
+          "cache_write",
+          "reasoning"
+        ],
+        "properties": {
+          "model": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "requests": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "input": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "output": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cache_read": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cache_write": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reasoning": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tools": {
+      "type": "object",
+      "patternProperties": {
+        "^(.*)$": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      }
+    },
+    "subagents": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "code": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "repo",
+        "branch",
+        "base",
+        "commits",
+        "prs"
+      ],
+      "properties": {
+        "repo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "base": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "prs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "friction": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "human_turns",
+        "interruptions",
+        "tool_errors",
+        "permission_denials",
+        "compactions",
+        "fail_loops"
+      ],
+      "properties": {
+        "human_turns": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interruptions": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tool_errors": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "permission_denials": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "compactions": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fail_loops": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      }
+    },
+    "session_notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "missing_report_acs": {
+      "type": "array",
+      "items": {
+        "pattern": "^ac-[1-9][0-9]*$",
+        "type": "string"
+      }
+    },
+    "transcript": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "id",
+            "sha256",
+            "bytes"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "bytes": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

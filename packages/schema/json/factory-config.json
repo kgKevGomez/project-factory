@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/factory-config.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "schema",
+    "project",
+    "repos",
+    "areas"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "type": "number"
+    },
+    "project": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "areas": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "assignment_lifetime_minutes": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+    }
+  }
+}

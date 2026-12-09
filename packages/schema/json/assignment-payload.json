@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/assignment-payload.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "schema",
+    "story",
+    "task",
+    "driver",
+    "host",
+    "worktree",
+    "assigned_at",
+    "expires_at",
+    "model",
+    "took_over_from",
+    "accepted_overlaps"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "type": "number"
+    },
+    "story": {
+      "pattern": "^s-[0-9a-f]{4,}$",
+      "type": "string"
+    },
+    "task": {
+      "anyOf": [
+        {
+          "pattern": "^t[1-9][0-9]*$",
+          "type": "string"
+        },
+        {
+          "const": "_plan",
+          "type": "string"
+        }
+      ]
+    },
+    "driver": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "host": {
+      "type": "string"
+    },
+    "worktree": {
+      "type": "string"
+    },
+    "assigned_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "type": "string"
+    },
+    "expires_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "type": "string"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "took_over_from": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "accepted_overlaps": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "area",
+          "with",
+          "by"
+        ],
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "with": {
+            "pattern": "^s-[0-9a-f]{4,}/t[1-9][0-9]*$",
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

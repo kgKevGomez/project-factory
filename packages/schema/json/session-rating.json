@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/session-rating.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "schema",
+    "session",
+    "human_rating",
+    "human_note",
+    "by",
+    "at"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "type": "number"
+    },
+    "session": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}-[a-z0-9]{8}$",
+      "type": "string"
+    },
+    "human_rating": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "maximum": 5,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "human_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "by": {
+      "type": "string"
+    },
+    "at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "type": "string"
+    }
+  }
+}

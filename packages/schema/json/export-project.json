@@ -1,0 +1,919 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/export-project.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "factory_commit",
+    "project",
+    "stories",
+    "assignments",
+    "activity",
+    "metrics",
+    "problems"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "type": "number"
+    },
+    "generated_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "type": "string"
+    },
+    "factory_commit": {
+      "type": "string"
+    },
+    "project": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "repos",
+        "areas"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "repos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "areas": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stories": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "priority",
+          "status",
+          "depends_on",
+          "blocked_by_stories",
+          "repos",
+          "ac_states",
+          "open_questions",
+          "tokens",
+          "session_count",
+          "active_seconds",
+          "friction",
+          "last_activity",
+          "tasks"
+        ],
+        "properties": {
+          "id": {
+            "pattern": "^s-[0-9a-f]{4,}$",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "priority": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "const": "draft",
+                "type": "string"
+              },
+              {
+                "const": "ready",
+                "type": "string"
+              },
+              {
+                "const": "blocked",
+                "type": "string"
+              },
+              {
+                "const": "in_progress",
+                "type": "string"
+              },
+              {
+                "const": "in_review",
+                "type": "string"
+              },
+              {
+                "const": "done",
+                "type": "string"
+              },
+              {
+                "const": "cancelled",
+                "type": "string"
+              }
+            ]
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "pattern": "^s-[0-9a-f]{4,}$",
+              "type": "string"
+            }
+          },
+          "blocked_by_stories": {
+            "type": "array",
+            "items": {
+              "pattern": "^s-[0-9a-f]{4,}$",
+              "type": "string"
+            }
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ac_states": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "none",
+              "reported",
+              "verified"
+            ],
+            "properties": {
+              "none": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reported": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "verified": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            }
+          },
+          "open_questions": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tokens": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "input",
+              "output",
+              "cache_read",
+              "cache_write",
+              "reasoning",
+              "total"
+            ],
+            "properties": {
+              "input": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "output": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "cache_read": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "cache_write": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reasoning": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            }
+          },
+          "session_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "active_seconds": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "friction": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "human_turns",
+              "interruptions",
+              "tool_errors",
+              "permission_denials",
+              "compactions",
+              "fail_loops"
+            ],
+            "properties": {
+              "human_turns": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "interruptions": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "tool_errors": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "permission_denials": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "compactions": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "fail_loops": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            }
+          },
+          "last_activity": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "status",
+                "covers",
+                "blocked_by",
+                "repo",
+                "impacted_areas",
+                "ready_to_start",
+                "overlaps",
+                "assignment",
+                "prs"
+              ],
+              "properties": {
+                "id": {
+                  "pattern": "^t[1-9][0-9]*$",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "const": "blocked",
+                      "type": "string"
+                    },
+                    {
+                      "const": "open",
+                      "type": "string"
+                    },
+                    {
+                      "const": "assigned",
+                      "type": "string"
+                    },
+                    {
+                      "const": "inactive",
+                      "type": "string"
+                    },
+                    {
+                      "const": "in_review",
+                      "type": "string"
+                    },
+                    {
+                      "const": "done",
+                      "type": "string"
+                    },
+                    {
+                      "const": "dropped",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "covers": {
+                  "type": "array",
+                  "items": {
+                    "pattern": "^ac-[1-9][0-9]*$",
+                    "type": "string"
+                  }
+                },
+                "blocked_by": {
+                  "type": "array",
+                  "items": {
+                    "pattern": "^t[1-9][0-9]*$",
+                    "type": "string"
+                  }
+                },
+                "repo": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "impacted_areas": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "ready_to_start": {
+                  "type": "boolean"
+                },
+                "overlaps": {
+                  "type": "array",
+                  "items": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "required": [
+                      "area",
+                      "with",
+                      "driver"
+                    ],
+                    "properties": {
+                      "area": {
+                        "type": "string"
+                      },
+                      "with": {
+                        "type": "string"
+                      },
+                      "driver": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "assignment": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "story",
+                        "task",
+                        "planning",
+                        "driver",
+                        "host",
+                        "model",
+                        "assigned_at",
+                        "expires_at",
+                        "inactive",
+                        "took_over_from",
+                        "accepted_overlaps"
+                      ],
+                      "properties": {
+                        "story": {
+                          "pattern": "^s-[0-9a-f]{4,}$",
+                          "type": "string"
+                        },
+                        "task": {
+                          "type": "string"
+                        },
+                        "planning": {
+                          "type": "boolean"
+                        },
+                        "driver": {
+                          "type": "string"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "assigned_at": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+                          "type": "string"
+                        },
+                        "inactive": {
+                          "type": "boolean"
+                        },
+                        "took_over_from": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "accepted_overlaps": {
+                          "type": "array",
+                          "items": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "area",
+                              "with",
+                              "by"
+                            ],
+                            "properties": {
+                              "area": {
+                                "type": "string"
+                              },
+                              "with": {
+                                "pattern": "^s-[0-9a-f]{4,}/t[1-9][0-9]*$",
+                                "type": "string"
+                              },
+                              "by": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "prs": {
+                  "type": "array",
+                  "items": {
+                    "additionalProperties": false,
+                    "type": "object",
+                    "required": [
+                      "url",
+                      "state",
+                      "merged_sha"
+                    ],
+                    "properties": {
+                      "url": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "anyOf": [
+                          {
+                            "const": "open",
+                            "type": "string"
+                          },
+                          {
+                            "const": "draft",
+                            "type": "string"
+                          },
+                          {
+                            "const": "merged",
+                            "type": "string"
+                          },
+                          {
+                            "const": "closed",
+                            "type": "string"
+                          },
+                          {
+                            "const": "unknown",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "merged_sha": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "assignments": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "story",
+          "task",
+          "planning",
+          "driver",
+          "host",
+          "model",
+          "assigned_at",
+          "expires_at",
+          "inactive",
+          "took_over_from",
+          "accepted_overlaps"
+        ],
+        "properties": {
+          "story": {
+            "pattern": "^s-[0-9a-f]{4,}$",
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "planning": {
+            "type": "boolean"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assigned_at": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+            "type": "string"
+          },
+          "expires_at": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+            "type": "string"
+          },
+          "inactive": {
+            "type": "boolean"
+          },
+          "took_over_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accepted_overlaps": {
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "area",
+                "with",
+                "by"
+              ],
+              "properties": {
+                "area": {
+                  "type": "string"
+                },
+                "with": {
+                  "pattern": "^s-[0-9a-f]{4,}/t[1-9][0-9]*$",
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "activity": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at",
+          "author",
+          "subject",
+          "commit"
+        ],
+        "properties": {
+          "at": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "metrics": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tokens_by_model",
+        "tokens_by_story",
+        "tokens_by_driver",
+        "ready_to_done_seconds",
+        "sessions_by_outcome",
+        "friction_by_session",
+        "stories_with_unverified_acs",
+        "inactive_assignments"
+      ],
+      "properties": {
+        "tokens_by_model": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "model",
+              "requests",
+              "input",
+              "output",
+              "cache_read",
+              "cache_write",
+              "reasoning"
+            ],
+            "properties": {
+              "model": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "requests": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "input": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "output": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "cache_read": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "cache_write": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "reasoning": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "tokens_by_story": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "story",
+              "total"
+            ],
+            "properties": {
+              "story": {
+                "pattern": "^s-[0-9a-f]{4,}$",
+                "type": "string"
+              },
+              "total": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "tokens_by_driver": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "driver",
+              "total"
+            ],
+            "properties": {
+              "driver": {
+                "type": "string"
+              },
+              "total": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "ready_to_done_seconds": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "story",
+              "seconds"
+            ],
+            "properties": {
+              "story": {
+                "pattern": "^s-[0-9a-f]{4,}$",
+                "type": "string"
+              },
+              "seconds": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "sessions_by_outcome": {
+          "type": "object",
+          "patternProperties": {
+            "^(.*)$": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        },
+        "friction_by_session": {
+          "type": "array",
+          "items": {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "session",
+              "story",
+              "ended_at",
+              "friction"
+            ],
+            "properties": {
+              "session": {
+                "type": "string"
+              },
+              "story": {
+                "pattern": "^s-[0-9a-f]{4,}$",
+                "type": "string"
+              },
+              "ended_at": {
+                "anyOf": [
+                  {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "friction": {
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "human_turns",
+                  "interruptions",
+                  "tool_errors",
+                  "permission_denials",
+                  "compactions",
+                  "fail_loops"
+                ],
+                "properties": {
+                  "human_turns": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "interruptions": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "tool_errors": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "permission_denials": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "compactions": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "fail_loops": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "stories_with_unverified_acs": {
+          "type": "array",
+          "items": {
+            "pattern": "^s-[0-9a-f]{4,}$",
+            "type": "string"
+          }
+        },
+        "inactive_assignments": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      }
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "message",
+          "severity"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "const": "error",
+                "type": "string"
+              },
+              {
+                "const": "warning",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

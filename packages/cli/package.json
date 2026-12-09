@@ -1,0 +1,15 @@
+{
+  "name": "@pf/cli",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "pf": "./src/main.ts"
+  },
+  "dependencies": {
+    "@pf/capture": "workspace:*",
+    "@pf/core": "workspace:*",
+    "@pf/schema": "workspace:*",
+    "commander": "^15.1.0",
+    "yaml": "^2.9.1"
+  }
+}

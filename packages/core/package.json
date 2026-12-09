@@ -1,0 +1,12 @@
+{
+  "name": "@pf/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@pf/schema": "workspace:*",
+    "yaml": "^2.9.1"
+  }
+}

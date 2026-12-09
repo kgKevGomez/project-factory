@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/export-discovery.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "records"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "type": "number"
+    },
+    "generated_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "type": "string"
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "date",
+          "kind",
+          "author",
+          "stakeholders",
+          "body",
+          "stories"
+        ],
+        "properties": {
+          "id": {
+            "pattern": "^d-\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+$",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "const": "interview",
+                "type": "string"
+              },
+              {
+                "const": "workshop",
+                "type": "string"
+              },
+              {
+                "const": "research",
+                "type": "string"
+              },
+              {
+                "const": "decision",
+                "type": "string"
+              }
+            ]
+          },
+          "author": {
+            "type": "string"
+          },
+          "stakeholders": {
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "body": {
+            "type": "string"
+          },
+          "stories": {
+            "type": "array",
+            "items": {
+              "pattern": "^s-[0-9a-f]{4,}$",
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "sessionId": "cp-session-0001",
+  "startTime": "2026-12-09T10:00:00.000Z",
+  "chatMessages": [],
+  "timeline": [
+    {
+      "type": "info",
+      "id": "i1",
+      "timestamp": "2026-12-09T10:00:00.000Z",
+      "text": "Connected to GitHub MCP Server"
+    },
+    {
+      "type": "user",
+      "id": "m1",
+      "timestamp": "2026-12-09T10:00:10.000Z",
+      "text": "Start the task",
+      "expandedText": "Start the task",
+      "mentions": []
+    },
+    {
+      "type": "copilot",
+      "id": "c1",
+      "timestamp": "2026-12-09T10:00:20.000Z",
+      "text": "On it"
+    },
+    {
+      "type": "tool_call_completed",
+      "id": "t-k1",
+      "timestamp": "2026-12-09T10:00:30.000Z",
+      "callId": "k1",
+      "name": "bash",
+      "toolTitle": "bash",
+      "intentionSummary": "x",
+      "arguments": {
+        "command": "ls",
+        "description": "Run tests",
+        "async": false,
+        "sessionId": "sh"
+      },
+      "result": {
+        "type": "success",
+        "log": "..."
+      }
+    },
+    {
+      "type": "tool_call_completed",
+      "id": "t-k2",
+      "timestamp": "2026-12-09T10:00:40.000Z",
+      "callId": "k2",
+      "name": "str_replace_editor",
+      "toolTitle": "str_replace_editor",
+      "intentionSummary": "x",
+      "arguments": {
+        "command": "view",
+        "path": "a.ts"
+      },
+      "result": {
+        "type": "success",
+        "log": "..."
+      }
+    },
+    {
+      "type": "tool_call_completed",
+      "id": "t-k3",
+      "timestamp": "2026-12-09T10:01:00.000Z",
+      "callId": "k3",
+      "name": "bash",
+      "toolTitle": "bash",
+      "intentionSummary": "x",
+      "arguments": {
+        "command": "npm test",
+        "description": "Run tests",
+        "async": false,
+        "sessionId": "sh"
+      },
+      "result": {
+        "type": "failure",
+        "log": "..."
+      }
+    },
+    {
+      "type": "tool_call_completed",
+      "id": "t-k4",
+      "timestamp": "2026-12-09T10:01:10.000Z",
+      "callId": "k4",
+      "name": "bash",
+      "toolTitle": "bash",
+      "intentionSummary": "x",
+      "arguments": {
+        "command": "npm test",
+        "description": "Run tests",
+        "async": false,
+        "sessionId": "sh"
+      },
+      "result": {
+        "type": "failure",
+        "log": "..."
+      }
+    },
+    {
+      "type": "tool_call_completed",
+      "id": "t-k5",
+      "timestamp": "2026-12-09T10:01:20.000Z",
+      "callId": "k5",
+      "name": "bash",
+      "toolTitle": "bash",
+      "intentionSummary": "x",
+      "arguments": {
+        "command": "npm test",
+        "description": "Run tests",
+        "async": false,
+        "sessionId": "sh"
+      },
+      "result": {
+        "type": "failure",
+        "log": "..."
+      }
+    },
+    {
+      "type": "tool_call_completed",
+      "id": "t-k6",
+      "timestamp": "2026-12-09T10:01:30.000Z",
+      "callId": "k6",
+      "name": "str_replace_editor",
+      "toolTitle": "str_replace_editor",
+      "intentionSummary": "x",
+      "arguments": {
+        "command": "create",
+        "path": "b.ts"
+      },
+      "result": {
+        "type": "rejected",
+        "log": "..."
+      }
+    },
+    {
+      "type": "user",
+      "id": "m2",
+      "timestamp": "2026-12-09T10:30:00.000Z",
+      "text": "Try again",
+      "expandedText": "Try again",
+      "mentions": []
+    },
+    {
+      "type": "copilot",
+      "id": "c2",
+      "timestamp": "2026-12-09T10:30:10.000Z",
+      "text": "Sure"
+    },
+    {
+      "type": "copilot",
+      "id": "c3",
+      "timestamp": "2026-12-09T12:00:00.000Z",
+      "text": "Late"
+    }
+  ]
+}

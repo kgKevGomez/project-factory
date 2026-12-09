@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/code-repo-link.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "factory",
+    "repo"
+  ],
+  "properties": {
+    "factory": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "repo": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "verify": {
+      "type": "array",
+      "items": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "story",
+          "ac",
+          "command"
+        ],
+        "properties": {
+          "story": {
+            "pattern": "^s-[0-9a-f]{4,}$",
+            "type": "string"
+          },
+          "ac": {
+            "pattern": "^ac-[1-9][0-9]*$",
+            "type": "string"
+          },
+          "command": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pf/evidence.json",
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "story",
+    "ac",
+    "kind",
+    "statement",
+    "repo",
+    "commit",
+    "stage",
+    "produced_by",
+    "command",
+    "exit_code",
+    "output_sha256",
+    "artifact",
+    "confirms",
+    "created_at"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "type": "number"
+    },
+    "id": {
+      "pattern": "^ac-[1-9][0-9]*-[0-9a-f]{4,}$",
+      "type": "string"
+    },
+    "story": {
+      "pattern": "^s-[0-9a-f]{4,}$",
+      "type": "string"
+    },
+    "ac": {
+      "pattern": "^ac-[1-9][0-9]*$",
+      "type": "string"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "const": "test",
+          "type": "string"
+        },
+        {
+          "const": "ci_run",
+          "type": "string"
+        },
+        {
+          "const": "screenshot",
+          "type": "string"
+        },
+        {
+          "const": "recording",
+          "type": "string"
+        },
+        {
+          "const": "review",
+          "type": "string"
+        },
+        {
+          "const": "manual_check",
+          "type": "string"
+        }
+      ]
+    },
+    "statement": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "repo": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "commit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "const": "pre_merge",
+          "type": "string"
+        },
+        {
+          "const": "post_merge",
+          "type": "string"
+        }
+      ]
+    },
+    "produced_by": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type",
+        "session",
+        "who"
+      ],
+      "properties": {
+        "type": {
+          "anyOf": [
+            {
+              "const": "agent",
+              "type": "string"
+            },
+            {
+              "const": "ci",
+              "type": "string"
+            },
+            {
+              "const": "human",
+              "type": "string"
+            }
+          ]
+        },
+        "session": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}-[a-z0-9]{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "who": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "command": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "exit_code": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "output_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "artifact": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "confirms": {
+      "anyOf": [
+        {
+          "pattern": "^ac-[1-9][0-9]*-[0-9a-f]{4,}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "type": "string"
+    }
+  }
+}
