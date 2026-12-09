@@ -1,10 +1,10 @@
-export type ViewName = "overview" | "backlog" | "graph" | "metrics" | "discovery";
+export type ViewName = "overview" | "board" | "backlog" | "graph" | "metrics" | "discovery";
 
 export type Route =
   | { view: ViewName; query: Record<string, string> }
   | { view: "story"; id: string; task: string | null; query: Record<string, string> };
 
-export const VIEWS: readonly ViewName[] = ["overview", "backlog", "graph", "metrics", "discovery"];
+export const VIEWS: readonly ViewName[] = ["overview", "board", "backlog", "graph", "metrics", "discovery"];
 
 export function parseHash(hash: string): Route {
   const raw = hash.startsWith("#") ? hash.slice(1) : hash;
@@ -69,9 +69,9 @@ export function storyHref(route: Route, id: string, task?: string | null): strin
   return formatRoute({ view: route.view, query });
 }
 
-/** The same view without the side panel. On the story page, the backlog. */
+/** The same view without the side panel. On the story page, the Board. */
 export function closeStoryHref(route: Route): string {
-  if (route.view === "story") return formatRoute({ view: "backlog", query: {} });
+  if (route.view === "story") return formatRoute({ view: "board", query: {} });
   const { story: _story, task: _task, tab: _tab, ...rest } = route.query;
   return formatRoute({ view: route.view, query: rest });
 }

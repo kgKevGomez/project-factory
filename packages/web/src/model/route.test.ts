@@ -6,6 +6,7 @@ test("parses every route and defaults to the overview", () => {
   expect(parseHash("#/")).toEqual({ view: "overview", query: {} });
   expect(parseHash("#/nonsense")).toEqual({ view: "overview", query: {} });
   expect(parseHash("#/backlog")).toEqual({ view: "backlog", query: {} });
+  expect(parseHash("#/board")).toEqual({ view: "board", query: {} });
   expect(parseHash("#/graph")).toEqual({ view: "graph", query: {} });
   expect(parseHash("#/metrics")).toEqual({ view: "metrics", query: {} });
   expect(parseHash("#/discovery")).toEqual({ view: "discovery", query: {} });
@@ -52,5 +53,5 @@ test("on the story page a story link stays a page", () => {
   expect(panelOf(page)).toBeNull();
   expect(storyHref(page, "s-7f3a", "t3")).toBe("#/story/s-7f3a/t3?tab=tasks");
   expect(storyHref(page, "s-1a01")).toBe("#/story/s-1a01");
-  expect(closeStoryHref(page)).toBe("#/backlog");
+  expect(closeStoryHref(page)).toBe("#/board");
 });

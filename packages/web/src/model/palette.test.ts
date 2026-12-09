@@ -8,8 +8,8 @@ const items = paletteItems(bundle.project, bundle.discovery, parseHash("#/graph?
 
 test("with no query the palette offers the views and the stories under way", () => {
   const shown = searchItems(items, "  ");
-  expect(shown.slice(0, 5).map((i) => i.label)).toEqual(["Overview", "Stories", "Dependency graph", "Sessions and usage", "Discovery"]);
-  expect(shown.slice(5).map((i) => i.id)).toEqual(["s-5e05", "s-6f06", "s-8d08"]);
+  expect(shown.slice(0, 6).map((i) => i.label)).toEqual(["Overview", "Board", "Backlog", "Dependency graph", "Sessions and usage", "Discovery"]);
+  expect(shown.slice(6).map((i) => i.id)).toEqual(["s-5e05", "s-6f06", "s-8d08"]);
 });
 
 test("an ID prefix finds the story first, then its tasks", () => {
@@ -26,7 +26,7 @@ test("every word must match, in any order and any case", () => {
 test("stories and tasks open in the side panel over the current view; drivers filter the stories", () => {
   const task = items.find((i) => i.key === "task:s-6f06/t3");
   expect(task?.href).toBe("#/graph?sel=s-5e05&story=s-6f06&task=t3");
-  expect(items.find((i) => i.key === "driver:ana@acme.com")?.href).toBe("#/backlog?driver=ana%40acme.com");
+  expect(items.find((i) => i.key === "driver:ana@acme.com")?.href).toBe("#/board?driver=ana%40acme.com");
 });
 
 test("Features come after the stories and open the dependency graph grouped by Feature", () => {

@@ -1,0 +1,28 @@
+/* The filter row shared by the Board and the Backlog: one row */
+.story-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.story-filters .search { position: relative; display: block; width: 240px; flex: none; }
+.story-filters .search .icon { position: absolute; left: var(--sp-3); top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.story-filters .search .input { width: 100%; padding-left: var(--sp-8); }
+.story-filters .filter-chip { gap: var(--sp-1); padding-right: var(--sp-1); height: 24px; }
+.story-filters .filter-chip button { display: inline-flex; border: none; background: none; padding: 2px; border-radius: var(--r-sm); color: var(--muted); }
+.story-filters .filter-chip button:hover { color: var(--text); background: var(--surface-3); }
+
+/* popover menu */
+.menu-root { position: relative; }
+.menu {
+  position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: 20; width: 280px; max-height: 360px; overflow-y: auto;
+  padding: var(--sp-1); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column;
+}
+.menu-item {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 28px; padding: var(--sp-1) var(--sp-2); text-align: left;
+  border: none; background: none; border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-md);
+}
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); }
+.menu-item .icon { color: var(--text-2); }
+.menu-back { gap: var(--sp-3); }
+.menu-sep { height: 1px; background: var(--border); margin: var(--sp-1) 0; }
+.menu-empty { padding: var(--sp-2); }
+
+.empty-block { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-8) 0; }
+.empty-block .empty { border: none; }

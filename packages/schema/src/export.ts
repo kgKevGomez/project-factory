@@ -110,6 +110,9 @@ export const FeatureSummary = T.Object(
 );
 export type FeatureSummary = Static<typeof FeatureSummary>;
 
+export const Check = T.Object({ label: T.String(), passed: T.Boolean() }, strict);
+export type Check = Static<typeof Check>;
+
 export const StorySummary = T.Object(
   {
     id: StoryId,
@@ -123,6 +126,8 @@ export const StorySummary = T.Object(
     repos: T.Array(T.String()),
     ac_states: AcCounts,
     open_questions: Count,
+    /** The Definition of Ready checks, so a list of drafts can say what each still needs. */
+    definition_of_ready: T.Array(Check),
     tokens: TokenTotals,
     session_count: Count,
     active_seconds: Count,
@@ -195,9 +200,6 @@ export const ProjectExport = T.Object(
   strict,
 );
 export type ProjectExport = Static<typeof ProjectExport>;
-
-export const Check = T.Object({ label: T.String(), passed: T.Boolean() }, strict);
-export type Check = Static<typeof Check>;
 
 export const ExportSession = T.Object(
   {

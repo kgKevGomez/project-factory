@@ -4,6 +4,7 @@ import { useNow } from "./clock.ts";
 import { useData } from "./data.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { attentionItems, driversOf } from "./model/attention.ts";
+import { inBacklog, onBoard, storyView } from "./model/filters.ts";
 import { VIEW_LABELS } from "./model/palette.ts";
 import { closeStoryHref, formatRoute, panelOf, type Route, type ViewName } from "./model/route.ts";
 import { ago, formatClock, isStale } from "./model/time.ts";
@@ -13,7 +14,8 @@ import { navigate, useRoute } from "./router.ts";
 import { Callout, Segmented, StoryId } from "./ui.tsx";
 
 const Overview = lazy(() => import("./views/Overview.tsx").then((m) => ({ default: m.Overview })));
-const Stories = lazy(() => import("./views/Stories.tsx").then((m) => ({ default: m.Stories })));
+const Board = lazy(() => import("./views/Board.tsx").then((m) => ({ default: m.Board })));
+const Backlog = lazy(() => import("./views/Backlog.tsx").then((m) => ({ default: m.Backlog })));
 const Graph = lazy(() => import("./views/Graph.tsx").then((m) => ({ default: m.Graph })));
 const Metrics = lazy(() => import("./views/Metrics.tsx").then((m) => ({ default: m.Metrics })));
 const Discovery = lazy(() => import("./views/Discovery.tsx").then((m) => ({ default: m.Discovery })));
@@ -21,7 +23,8 @@ const StoryView = lazy(() => import("./views/Story.tsx").then((m) => ({ default:
 
 const NAV: readonly { view: ViewName; icon: IconName }[] = [
   { view: "overview", icon: "overview" },
-  { view: "backlog", icon: "stories" },
+  { view: "board", icon: "board" },
+  { view: "backlog", icon: "backlog" },
   { view: "graph", icon: "graph" },
   { view: "metrics", icon: "metrics" },
   { view: "discovery", icon: "discovery" },
@@ -42,7 +45,7 @@ function Sidebar({ project, route }: { project: ProjectExport | null; route: Rou
   const attention = project ? attentionItems(project, now) : [];
   const urgent = attention.some((i) => i.tone === "danger");
   const stale = project ? isStale(project.generated_at, now) : false;
-  const current = route.view === "story" ? "backlog" : route.view;
+  const current = route.view === "story" ? storyView(project, route.id) : route.view;
   const name = project?.project.name ?? "Project factory";
   const counts: Partial<Record<ViewName, ReactNode>> = {
     overview:
@@ -51,7 +54,16 @@ function Sidebar({ project, route }: { project: ProjectExport | null; route: Rou
           {attention.length}
         </span>
       ) : null,
-    backlog: project ? <span className="nav-count">{project.stories.filter((s) => s.status !== "cancelled" && s.status !== "done").length}</span> : null,
+    board: project ? (
+      <span className="nav-count" title="Stories on the Board that are not done">
+        {project.stories.filter((s) => s.status !== "done" && onBoard(s.status)).length}
+      </span>
+    ) : null,
+    backlog: project ? (
+      <span className="nav-count" title="Stories in the Backlog">
+        {project.stories.filter((s) => inBacklog(s.status)).length}
+      </span>
+    ) : null,
   };
   return (
     <aside className="sidebar">
@@ -116,7 +128,7 @@ function Topbar({ project, route, onSearch }: { project: ProjectExport | null; r
     <header className="topbar">
       {route.view === "story" ? (
         <h1 className="crumbs">
-          <a href="#/backlog">{VIEW_LABELS.backlog}</a>
+          <a href={`#/${storyView(project, route.id)}`}>{VIEW_LABELS[storyView(project, route.id)]}</a>
           <span className="muted">/</span>
           <StoryId id={route.id} />
         </h1>
@@ -163,8 +175,10 @@ function View({ project, route }: { project: ProjectExport; route: Route }) {
   switch (route.view) {
     case "overview":
       return <Overview project={project} query={route.query} />;
+    case "board":
+      return <Board project={project} query={route.query} />;
     case "backlog":
-      return <Stories project={project} query={route.query} />;
+      return <Backlog project={project} query={route.query} />;
     case "graph":
       return <Graph project={project} query={route.query} />;
     case "metrics":

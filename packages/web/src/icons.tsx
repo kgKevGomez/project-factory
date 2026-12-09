@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 /** 16px line icons drawn on a 16x16 grid, coloured by the text colour. */
 const PATHS = {
   overview: <path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z" />,
-  stories: <path d="M2.5 2.5h3v9h-3zM6.5 2.5h3v11h-3zM10.5 2.5h3v6h-3z" />,
+  board: <path d="M2.5 2.5h3v9h-3zM6.5 2.5h3v11h-3zM10.5 2.5h3v6h-3z" />,
+  backlog: <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.5M2.5 8h.5M2.5 12h.5" />,
   graph: (
     <>
       <circle cx="3.5" cy="8" r="1.75" />

@@ -1,0 +1,28 @@
+.backlog { gap: var(--sp-6); }
+
+.bl-head { flex-wrap: wrap; }
+.bl-head h2 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.bl-head .bl-hint { margin-left: var(--sp-2); }
+
+.bl-list { list-style: none; margin: 0; }
+.bl-row { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.bl-row + .bl-row { border-top: 1px solid var(--border); }
+.bl-line { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; }
+.bl-title { color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.bl-feature { flex: 0 1 auto; }
+.bl-line .push { flex: none; }
+
+/* what a story still needs, then the command that moves it on */
+.bl-needs { flex-wrap: wrap; min-height: 24px; }
+.bl-note { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.bl-note + .bl-note::before { content: "·"; color: var(--muted); margin-right: var(--sp-2); }
+.bl-cmd { max-width: 100%; }
+
+/* the work ahead of it */
+.bl-ahead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.bl-ahead-label { color: color-mix(in srgb, var(--warn) 75%, var(--text-2)); font-weight: var(--fw-medium); }
+.bl-next { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 100%; }
+.bl-then { color: var(--muted); flex: none; }
+a.bl-step { gap: var(--sp-2); max-width: 100%; height: 24px; color: var(--text); font-weight: var(--fw-regular); }
+a.bl-step:hover { text-decoration: none; border-color: var(--border-strong); }
+.bl-step .truncate { max-width: 220px; }

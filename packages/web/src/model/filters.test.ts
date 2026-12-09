@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { frictionTotal } from "./friction.ts";
 import { buildSample } from "../sample/index.ts";
-import { NO_FILTERS, columnOf, groupByFromQuery, groupStories, filterOptions, filtersFromQuery, filtersToQuery, matchesFilters, sortStories, type Filters } from "./filters.ts";
+import { NO_FILTERS, byPriority, groupByFromQuery, groupStories, filterOptions, filtersFromQuery, filtersToQuery, inBacklog, matchesFilters, onBoard, storyView, type Filters } from "./filters.ts";
 
 const AT = new Date("2026-12-09T12:00:00Z");
 const NOW = AT.getTime();
@@ -73,16 +72,22 @@ test("filters survive a query round trip with only non-default values", () => {
   expect(filtersToQuery(NO_FILTERS)).toEqual({});
 });
 
-test("every status is its own column, blocked included", () => {
-  expect(columnOf("blocked")).toBe("blocked");
-  expect(columnOf("in_progress")).toBe("in_progress");
+test("the Board holds ready, under way and done stories; the Backlog holds drafts, blocked and ready ones", () => {
+  const scoped = (scope: typeof onBoard) => project.stories.filter((s) => matchesFilters(s, project.assignments, NO_FILTERS, NOW, scope)).map((s) => s.status);
+  expect(new Set(scoped(onBoard))).toEqual(new Set(["ready", "in_progress", "in_review", "done"]));
+  expect(new Set(scoped(inBacklog))).toEqual(new Set(["draft", "blocked", "ready"]));
+  expect(project.stories.filter((s) => matchesFilters(s, project.assignments, { ...NO_FILTERS, status: "cancelled" }, NOW, onBoard)).map((s) => s.id)).toEqual(["s-ca0a"]);
+  expect(storyView(project, "s-d001")).toBe("backlog");
+  expect(storyView(project, "s-4d04")).toBe("backlog");
+  expect(storyView(project, "s-5e05")).toBe("board");
+  expect(storyView(null, "s-5e05")).toBe("board");
 });
 
-test("status groups are the six fixed columns, cancelled only when asked", () => {
+test("status groups are the four Board columns, cancelled only when asked", () => {
   const live = project.stories.filter((s) => s.status !== "cancelled");
   const groups = groupStories(live, project.assignments, "status", false);
-  expect(groups.map((g) => g.key)).toEqual(["draft", "ready", "blocked", "in_progress", "in_review", "done"]);
-  expect(groups.find((g) => g.key === "blocked")?.stories.map((s) => s.id).sort()).toEqual(["s-4d04", "s-fa0f"]);
+  expect(groups.map((g) => g.key)).toEqual(["ready", "in_progress", "in_review", "done"]);
+  expect(groups.flatMap((g) => g.stories).some((s) => s.status === "draft" || s.status === "blocked")).toBe(false);
   const all = groupStories(project.stories, project.assignments, "status", true);
   expect(all.at(-1)?.key).toBe("cancelled");
   expect(all.at(-1)?.stories.map((s) => s.id)).toEqual(["s-ca0a"]);
@@ -109,19 +114,10 @@ test("filter options come from stories, tasks, areas and assignments", () => {
   expect(o.priorities).toEqual([0, 1, 2, 3, 4]);
 });
 
-test("sorting is by key and direction, ties by priority then id", () => {
-  expect(sortStories(project.stories, "priority", "asc").map((s) => s.id).slice(0, 2)).toEqual(["s-5e05", "s-3c03"]);
-  expect(sortStories(project.stories, "priority", "desc")[0]?.id).toBe("s-ca0a");
-  expect(sortStories(project.stories, "tokens", "desc")[0]?.id).toBe("s-5e05");
-  expect(sortStories(project.stories, "title", "asc")[0]?.title).toBe("Audit log for invoice edits");
-});
-
-test("sorting by sessions and friction uses the story's counters", () => {
-  const bySessions = sortStories(project.stories, "sessions", "desc");
-  expect(bySessions[0]?.session_count).toBe(Math.max(...project.stories.map((s) => s.session_count)));
-  const byFriction = sortStories(project.stories, "friction", "desc");
-  expect(frictionTotal(byFriction[0]!.friction)).toBe(Math.max(...project.stories.map((s) => frictionTotal(s.friction))));
-  expect(frictionTotal({ human_turns: 1, interruptions: 2, tool_errors: 3, permission_denials: 4, compactions: 5, fail_loops: 6 })).toBe(21);
+test("stories are ordered by priority, then id", () => {
+  const ordered = [...project.stories].sort(byPriority);
+  expect(ordered.map((s) => s.id).slice(0, 2)).toEqual(["s-5e05", "s-3c03"]);
+  expect(ordered.at(-1)?.id).toBe("s-ca0a");
 });
 
 test("the Feature filter takes a Feature id or none", () => {

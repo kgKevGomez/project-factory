@@ -915,6 +915,10 @@ export function buildSample(at: Date): ExportBundle {
     const lastTimes = [...s.evidence.map((e) => e.minAgo), ...s.sessions.map((x) => x.endedMinAgo), ...s.tasks.flatMap((t) => (t.assign ? [t.assign.assignedMinAgo] : []))];
     const last_activity = lastTimes.length === 0 ? null : iso(Math.min(...lastTimes));
 
+    const dor = [
+      { label: "At least one acceptance criterion", passed: s.acs.length > 0 },
+      { label: "Every acceptance criterion has a verify mode", passed: s.acs.every((a) => a.verify) },
+    ];
     stories.push({
       id: s.id,
       title: s.title,
@@ -926,6 +930,7 @@ export function buildSample(at: Date): ExportBundle {
       repos: s.repos,
       ac_states,
       open_questions: s.openQuestions.length,
+      definition_of_ready: dor,
       tokens,
       session_count: sessions.length,
       active_seconds,
@@ -936,10 +941,6 @@ export function buildSample(at: Date): ExportBundle {
 
     const allClosed = s.tasks.length > 0 && s.tasks.every((t) => t.closed);
     const allMerged = s.tasks.every((t) => (t.prs ?? []).every((p) => p.merged));
-    const dor = [
-      { label: "At least one acceptance criterion", passed: s.acs.length > 0 },
-      { label: "Every acceptance criterion has a verify mode", passed: s.acs.every((a) => a.verify) },
-    ];
     const dod = [
       { label: "Every task is closed", passed: allClosed },
       { label: "Every pull request is merged", passed: allMerged && s.tasks.length > 0 },

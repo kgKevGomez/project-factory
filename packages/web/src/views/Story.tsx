@@ -63,7 +63,7 @@ function Header({ summary, feature, story, flashed }: { summary: StorySummary; f
         <StatusPill status={summary.status} testId="story-status" />
         <Priority value={summary.priority} />
         {feature ? (
-          <a className="chip feature-chip" href={formatRoute({ view: "backlog", query: { feature: feature.id } })} title={feature.target_date ? `Target date ${feature.target_date}` : "No target date"} data-testid="story-feature">
+          <a className="chip feature-chip" href={formatRoute({ view: "graph", query: { group: "feature", sel: feature.id } })} title={feature.target_date ? `Target date ${feature.target_date}` : "No target date"} data-testid="story-feature">
             {feature.title}
           </a>
         ) : null}
@@ -702,7 +702,7 @@ export function StoryView({ project, id, task, mode, query }: { project: Project
     return (
       <div className="page" data-testid="story-view" data-mode={mode}>
         <Empty>
-          There is no story {id} in this project. <a href="#/backlog">Go to Stories</a>
+          There is no story {id} in this project. <a href="#/board">Go to the Board</a>
         </Empty>
       </div>
     );

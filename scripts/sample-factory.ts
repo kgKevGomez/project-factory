@@ -33,6 +33,7 @@ export const STORIES = {
   blocked: "s-3c03",
   chain_end: "s-4d04",
   draft: "s-5e05",
+  draft_no_acs: "s-9c09",
   ready: "s-6f06",
   in_review: "s-7a07",
   cancelled: "s-8b08",
@@ -178,6 +179,16 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
       ready: null,
       created: day(2 * DAY),
       acceptance: [{ id: "ac-1", text: "Every export is recorded with who ran it and when", verify: "automated" }],
+    }),
+    draftNoAcs: story(STORIES.draft_no_acs, "Credit notes", {
+      priority: 3,
+      feature: "f-invoice-documents",
+      depends_on: [STORIES.in_review],
+      repos: ["api", "web"],
+      ready: null,
+      created: day(7 * DAY),
+      open_questions: ["Does a credit note get its own number sequence?"],
+      acceptance: [],
     }),
     ready: story(STORIES.ready, "Configurable invoice number format", {
       priority: 3,
@@ -445,6 +456,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
   await addStory(stories.cancelled, "XML was requested once and then dropped.", KEVIN, 8 * DAY, [
     [task("t1", "XML serializer", { covers: ["ac-1"], repo: "api", impacted_areas: ["invoices-api"] }), ""],
   ]);
+  await addStory(stories.draftNoAcs, "Finance cancels invoices by hand today. Still being shaped.", ANA, 7 * DAY, []);
 
   await write(`pf(${STORIES.done}): file sessions and evidence`, KEVIN, 6 * DAY, (dir) => {
     writeSession(

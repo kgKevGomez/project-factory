@@ -4,7 +4,8 @@ import { formatRoute, storyHref, type Route, type ViewName } from "./route.ts";
 
 export const VIEW_LABELS: Record<ViewName, string> = {
   overview: "Overview",
-  backlog: "Stories",
+  board: "Board",
+  backlog: "Backlog",
   graph: "Dependency graph",
   metrics: "Sessions and usage",
   discovery: "Discovery",
@@ -42,7 +43,7 @@ export function paletteItems(project: ProjectExport, discovery: DiscoveryExport 
     }
   }
   for (const d of driversOf(project)) {
-    items.push({ key: `driver:${d}`, group: "Drivers", id: null, label: d, hint: "stories this driver holds", href: formatRoute({ view: "backlog", query: { driver: d } }) });
+    items.push({ key: `driver:${d}`, group: "Drivers", id: null, label: d, hint: "stories this driver holds", href: formatRoute({ view: "board", query: { driver: d } }) });
   }
   for (const r of discovery?.records ?? []) {
     items.push({ key: `discovery:${r.id}`, group: "Discovery", id: r.id, label: r.title, hint: r.kind, href: formatRoute({ view: "discovery", query: { sel: r.id } }) });

@@ -1,5 +1,4 @@
 import type { ExportAssignment, FeatureSummary, ProjectExport, StoryStatus, StorySummary } from "@pf/schema";
-import { frictionTotal } from "./friction.ts";
 import { effectiveTaskStatus, isInactiveAt } from "./time.ts";
 
 export interface Filters {
@@ -67,15 +66,43 @@ export function hasUnverifiedAcs(story: StorySummary): boolean {
   return story.ac_states.none + story.ac_states.reported > 0;
 }
 
-/** Cancelled stories are hidden unless the status filter asks for them. */
+/** The Board holds the stories that can be picked up or have been: ready, under way and done. */
+export const BOARD_COLUMNS = ["ready", "in_progress", "in_review", "done"] as const;
+export type BoardColumn = (typeof BOARD_COLUMNS)[number] | "cancelled";
+
+/** The Backlog holds the stories on their way to being picked up: drafts, ready ones that wait on other work, and ready ones. */
+export const BACKLOG_STATUSES = ["draft", "blocked", "ready"] as const;
+export type BacklogStatus = (typeof BACKLOG_STATUSES)[number];
+
+export function onBoard(status: StoryStatus): boolean {
+  return (BOARD_COLUMNS as readonly string[]).includes(status);
+}
+
+export function inBacklog(status: StoryStatus): boolean {
+  return (BACKLOG_STATUSES as readonly string[]).includes(status);
+}
+
+/** The view that lists a story: the Backlog until it can be picked up, the Board after that. */
+export function storyView(project: Pick<ProjectExport, "stories"> | null, id: string): "board" | "backlog" {
+  const status = project?.stories.find((s) => s.id === id)?.status;
+  return status === "draft" || status === "blocked" ? "backlog" : "board";
+}
+
+const notCancelled = (status: StoryStatus): boolean => status !== "cancelled";
+
+/**
+ * With no status filter a story must be in `scope` (by default everything but cancelled stories);
+ * a status filter names exactly the status wanted, which is how cancelled stories are asked for.
+ */
 export function matchesFilters(
   story: StorySummary,
   assignments: readonly ExportAssignment[],
   f: Filters,
   nowMs: number,
+  scope: (status: StoryStatus) => boolean = notCancelled,
 ): boolean {
   const mine = assignments.filter((a) => a.story === story.id);
-  if (f.status ? story.status !== f.status : story.status === "cancelled") return false;
+  if (f.status ? story.status !== f.status : !scope(story.status)) return false;
   if (f.text) {
     const needle = f.text.trim().toLowerCase();
     const hay = [story.id, story.title, ...story.repos, ...story.tasks.flatMap((t) => [t.id, t.title])].join("\n").toLowerCase();
@@ -91,18 +118,8 @@ export function matchesFilters(
   return true;
 }
 
-export const BOARD_COLUMNS = ["draft", "ready", "blocked", "in_progress", "in_review", "done"] as const;
-export type BoardColumn = (typeof BOARD_COLUMNS)[number] | "cancelled";
-
-/** Every status is its own column. */
-export function columnOf(status: StoryStatus): BoardColumn {
-  return status;
-}
-
 export const COLUMN_LABEL: Record<BoardColumn, string> = {
-  draft: "Draft",
   ready: "Ready",
-  blocked: "Blocked",
   in_progress: "In progress",
   in_review: "In review",
   done: "Done",
@@ -140,7 +157,8 @@ export function groupValue(story: StorySummary, assignments: readonly ExportAssi
 }
 
 /**
- * Board groups. By status the columns are fixed (cancelled only when `withCancelled`); other groupings list the values that occur.
+ * Board groups. By status the columns are fixed (cancelled only when `withCancelled`), and a story with another status is in none of them;
+ * other groupings list the values that occur.
  * By Feature the groups are the Features that have stories, in `features` order, then "No Feature" (key `none`).
  * Inside a group stories are ordered by priority, then id.
  */
@@ -151,10 +169,10 @@ export function groupStories(
   withCancelled: boolean,
   features: readonly FeatureSummary[] = [],
 ): StoryGroup[] {
-  const ordered = sortStories([...stories], "priority", "asc");
+  const ordered = [...stories].sort(byPriority);
   if (by === "status") {
     const cols: BoardColumn[] = withCancelled ? [...BOARD_COLUMNS, "cancelled"] : [...BOARD_COLUMNS];
-    return cols.map((c) => ({ key: c, label: COLUMN_LABEL[c], status: c, stories: ordered.filter((s) => columnOf(s.status) === c) }));
+    return cols.map((c) => ({ key: c, label: COLUMN_LABEL[c], status: c, stories: ordered.filter((s) => s.status === c) }));
   }
   if (by === "feature") {
     const groups: StoryGroup[] = features.map((f) => ({ key: f.id, label: f.title, feature: f, stories: ordered.filter((s) => s.feature === f.id) }));
@@ -203,27 +221,7 @@ export function filterOptions(project: ProjectExport): FilterOptions {
   return { repos: sort(repos), areas: sort(areas), drivers: sort(drivers), priorities: [...priorities].sort((a, b) => a - b), features: [...project.features] };
 }
 
-export type SortKey = "title" | "status" | "priority" | "tasks" | "acs" | "tokens" | "sessions" | "friction" | "activity";
-
-export function sortStories(stories: StorySummary[], key: SortKey, dir: "asc" | "desc"): StorySummary[] {
-  const value = (s: StorySummary): string | number => {
-    switch (key) {
-      case "title": return s.title.toLowerCase();
-      case "status": return s.status;
-      case "priority": return s.priority;
-      case "tasks": return s.tasks.length === 0 ? 0 : s.tasks.filter((t) => t.status === "done" || t.status === "dropped").length / s.tasks.length;
-      case "acs": return s.ac_states.verified;
-      case "tokens": return s.tokens.total;
-      case "sessions": return s.session_count;
-      case "friction": return frictionTotal(s.friction);
-      case "activity": return s.last_activity ?? "";
-    }
-  };
-  const sign = dir === "asc" ? 1 : -1;
-  return [...stories].sort((a, b) => {
-    const va = value(a);
-    const vb = value(b);
-    const c = va < vb ? -1 : va > vb ? 1 : 0;
-    return c !== 0 ? c * sign : a.priority - b.priority || a.id.localeCompare(b.id);
-  });
+/** The order of stories everywhere they are listed: priority first, then id. */
+export function byPriority(a: StorySummary, b: StorySummary): number {
+  return a.priority - b.priority || a.id.localeCompare(b.id);
 }

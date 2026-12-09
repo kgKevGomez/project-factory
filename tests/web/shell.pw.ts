@@ -9,7 +9,8 @@ test("the sidebar leads to every view and the overview is the landing page", asy
   await expect(page.getByTestId("feed-status")).toHaveText("Live");
 
   const views: [string, string, RegExp][] = [
-    ["nav-backlog", "Stories", /#\/backlog/],
+    ["nav-board", "Board", /#\/board/],
+    ["nav-backlog", "Backlog", /#\/backlog/],
     ["nav-graph", "Dependency graph", /#\/graph/],
     ["nav-metrics", "Sessions and usage", /#\/metrics/],
     ["nav-discovery", "Discovery", /#\/discovery/],
@@ -46,7 +47,7 @@ test("the command palette opens a story in the side panel over the current view,
 });
 
 test("the story panel opens as a page", async ({ page }) => {
-  await page.goto(`${url()}/#/backlog?story=${S.progress}`);
+  await page.goto(`${url()}/#/board?story=${S.progress}`);
   await page.getByTestId("story-open-page").click();
   await expect(page).toHaveURL(new RegExp(`#/story/${S.progress}`));
   await expect(page.getByTestId("story-panel")).toHaveCount(0);

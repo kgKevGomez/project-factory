@@ -120,6 +120,7 @@
           "repos",
           "ac_states",
           "open_questions",
+          "definition_of_ready",
           "tokens",
           "session_count",
           "active_seconds",
@@ -228,6 +229,25 @@
           "open_questions": {
             "minimum": 0,
             "type": "integer"
+          },
+          "definition_of_ready": {
+            "type": "array",
+            "items": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "label",
+                "passed"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "boolean"
+                }
+              }
+            }
           },
           "tokens": {
             "additionalProperties": false,

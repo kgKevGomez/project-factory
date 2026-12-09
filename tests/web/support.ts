@@ -29,4 +29,5 @@ export const S = {
   ready: "s-6f06",
   review: "s-7a07",
   cancelled: "s-8b08",
+  draftNoAcs: "s-9c09",
 } as const;

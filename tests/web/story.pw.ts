@@ -36,7 +36,7 @@ test("Story shows status, checklists, acceptance criteria with evidence, tasks, 
   await expect(panel).toContainText("Currency formatting");
   await expect(page.getByTestId("story-view")).toBeVisible();
 
-  await page.goto(`${url()}/#/backlog?story=${S.progress}`);
+  await page.goto(`${url()}/#/board?story=${S.progress}`);
   const drawer = page.getByTestId("story-panel");
   await expect(drawer).toBeVisible();
   await expect(drawer.getByTestId("story-view")).toBeVisible();

@@ -471,7 +471,7 @@ dist/
 
 Features in `project.json`: ID, title and target date, sorted by target date (none last), then title. Their state and progress are not exported; readers derive them from the story summaries.
 
-Story summary in `project.json`: ID, title, Feature (an ID or null), priority, derived status, `depends_on`, AC states, total tokens, session count, active time, friction totals, last activity, and one line per task (ID, title, status, `blocked_by`, repo, impacted areas, assignment driver, model and expiry, PR URLs and states). The backlog, dependency and active views need no other file.
+Story summary in `project.json`: ID, title, Feature (an ID or null), priority, derived status, `depends_on`, the dependencies that are not done yet, AC states, the Definition of Ready checks, total tokens, session count, active time, friction totals, last activity, and one line per task (ID, title, status, `blocked_by`, repo, impacted areas, assignment driver, model and expiry, PR URLs and states). The Board, Backlog, dependency and overview views need no other file.
 
 Activity in `project.json`: the last 200 project factory commits (time, author, subject).
 
@@ -493,7 +493,7 @@ Publishing is not part of the first version. Later, a pipeline can run `pf expor
 - A static site: HTML, JavaScript and CSS, with no data inside it and no backend of its own. Every change to the project still goes through git.
 - At start it reads `config.json` next to `index.html`: the address of the export, and optionally the address of a change feed. The same build therefore works on localhost and on any static host.
 - For now it runs locally. `pf serve` starts a small server bound to localhost that serves the site (embedded in the `pf` binary), the export (built in memory, never written to disk) and a change feed.
-- Hash routes (`#/backlog`), so every view, filter and story can be linked.
+- Hash routes (`#/board`), so every view, filter and story can be linked.
 - Built with React and Vite. Story and task bodies are rendered from Markdown with raw HTML disabled.
 - Light and dark themes. The theme follows the system unless the reader picks one; the choice is kept in the browser.
 - The site carries its own font and uses no chart or component library, so it makes no request to any other host.
@@ -514,7 +514,7 @@ Without a change feed, as on a plain file host later, the page reloads `project.
 
 Every view sits in the same frame:
 
-- **Sidebar.** The five views, with a count on Overview (what needs attention) and on Stories (stories not yet done). Below: whether the change feed is live, the time of the data, and the theme switch.
+- **Sidebar.** The six views, with a count on Overview (what needs attention), on Board (its stories that are not done) and on Backlog (its stories). Below: whether the change feed is live, the time of the data, and the theme switch.
 - **Top bar.** The name of the view, the search, and "View as".
 - **Search (command palette).** Opened from the top bar, with Cmd+K or Ctrl+K, or with `/`. It jumps to a view, a story, a Feature, a task, a driver (the stories that driver holds) or a discovery record.
 - **View as.** The reader picks a driver; that driver's work then comes first in lists and is marked. The site has no login, so this is a preference kept in the browser and nothing more.
@@ -525,7 +525,8 @@ Every view sits in the same frame:
 | View | Route | Purpose |
 |---|---|---|
 | Overview | `#/overview` (default) | What needs a driver now, who is working, what can start next |
-| Stories | `#/backlog` | Every story, as a board or a table |
+| Board | `#/board` | The stories that can be picked up or have been: Ready, In progress, In review, Done |
+| Backlog | `#/backlog` | The stories on their way to being picked up: what each draft still needs, what blocked stories wait on, what is ready |
 | Dependency graph | `#/graph` | Everything that is going on: every story and task, what waits on what, grouped by Feature or by state |
 | Sessions and usage | `#/metrics` | Where tokens go and where agents struggle |
 | Discovery | `#/discovery` | Discovery records and open questions |
@@ -549,14 +550,26 @@ Every view sits in the same frame:
 - **Ready to start**: the tasks an agent can be given now, by story priority and then by how many tasks each unblocks, with a warning on those that share an impacted area with work in progress.
 - **Recent activity**: the project factory's commits, grouped by day, with repeats merged.
 
-**Stories.** A board with the columns Draft, Ready, Blocked, In progress, In review and Done; the board can also be grouped by Feature, priority, repo or driver. Cancelled stories are hidden unless asked for. Each card shows:
+**Board.** The stories that can be picked up or have been, in the columns Ready, In progress, In review and Done. Drafts and blocked stories are in the Backlog, not here. A ready story is in both: it is where the Backlog ends and the Board begins.
+- Done is collapsed to a slim column with its count and opens on request, so finished work stays out of the way.
+- The board can also be grouped by Feature, priority, repo or driver. Each card then says its status, and done stories sit under a toggle at the end of their group.
+- Cancelled stories are hidden unless the status filter asks for them.
+
+Each card shows:
 - ID, title and priority;
-- a bar of the tasks by status, and how many are closed;
+- a bar of the tasks by status, how many are closed and how many are ready to start;
 - how many ACs are verified;
 - the driver and agent of each assignment, an inactive one marked as such;
-- the stories that block it, open questions, tokens used and the last activity.
+- open questions, tokens used and the last activity.
 
-One search field, and filters added from a menu: status, Feature, repo, impacted area, driver, priority, "has an inactive assignment", "has unverified ACs". The same data is available as a sortable table that also shows the Feature, sessions and friction.
+One search field, and filters added from a menu: status, Feature, repo, impacted area, driver, priority, "has an inactive assignment", "has unverified ACs".
+
+**Backlog.** What it takes to get each story to the point where it can be picked up. One list in three sections, each ordered by how close its stories are to that point:
+- **Draft**: the stories that meet the Definition of Ready first. Each row names the checks it does not meet yet, its open questions and whether tasks are planned; one that meets them all carries the command that marks it ready (`pf story ready <story>`). A draft that depends on unfinished stories says what it will be blocked by once ready.
+- **Blocked**: ready stories that wait on other work, the one with the least work ahead first. Each row names every unfinished story ahead of it, directly or through another story, in the order they have to finish, with each one's status and, when it is under way, how many of its tasks are closed.
+- **Ready**: by priority, each with how many tasks are ready to start and the line to give an agent to start the first ("Work on task s-6f06/t1.").
+
+The same search and filters as the Board, without the status filter: the sections are the statuses. Work that is under way, done or cancelled is not in the Backlog.
 
 **Dependency graph.** Every unfinished story is on the canvas, laid out left to right. An arrow from A to B means B waits on A. Edges are `depends_on` between stories and `blocked_by` between tasks.
 - Frames group the stories, with a switch:
@@ -607,7 +620,7 @@ The toolkit is one Bun workspace with the packages `schema`, `core` (store, assi
 Suggested order:
 
 1. **Coordination**: components 1 to 5 and 7, without sessions or evidence. Result: agents on several machines can pick, start, split and finish tasks.
-2. **Export and web interface**: components 8, 11 and 12 with the Overview, Stories, Dependency graph, Discovery and Story views. Result: each developer can see the backlog and the work in progress, live, on their own machine.
+2. **Export and web interface**: components 8, 11 and 12 with the Overview, Board, Backlog, Dependency graph, Discovery and Story views. Result: each developer can see the backlog and the work in progress, live, on their own machine.
 3. **Session records**: component 6 for Claude Code and omp, then Codex, then Copilot; the session panels and the Sessions and usage view.
 4. **Evidence**: evidence commands, agent completion reports, the Definition of Done, component 10, and the evidence panels.
 
