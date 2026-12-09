@@ -29,7 +29,7 @@ for (const mode of ["feature", "state"] as const) {
   test(`every story is laid out inside its frame and nothing overlaps (${mode})`, () => {
     const open = new Set(model.stories.filter((s) => s.tasks.length > 0).map((s) => s.id));
     const frames = specs(mode);
-    const l = layoutGraph(model, frames, open, () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, mode === "feature" ? "columns" : "rows");
+    const l = layoutGraph(model, frames, open, () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, mode === "feature" ? "columns" : "lanes");
     expect(l.frames.length).toBe(frames.length);
     expect(l.stories.size).toBe(model.stories.length);
     for (const f of frames) {
@@ -52,8 +52,8 @@ for (const mode of ["feature", "state"] as const) {
 
 test("an expanded story grows to hold its tasks, inside its box", () => {
   const frames = specs("feature");
-  const closed = layoutGraph(model, frames, new Set(), () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, "rows");
-  const open = layoutGraph(model, frames, new Set(["s-5e05"]), () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, "rows");
+  const closed = layoutGraph(model, frames, new Set(), () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, "lanes");
+  const open = layoutGraph(model, frames, new Set(["s-5e05"]), () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, "lanes");
   const sl = open.stories.get("s-5e05");
   if (!sl?.tasks) throw new Error("not expanded");
   expect(sl.box.h).toBeGreaterThan(closed.stories.get("s-5e05")?.box.h ?? 0);
@@ -114,4 +114,38 @@ test("an edge goes around a story that is in its way", () => {
   const around = route(a, b, () => 28, [a, b, wall]);
   expect(around).not.toBe(straight);
   expect(around).toContain("Q");
+});
+
+test("by state the lanes start at the same left edge, span the same width and run top to bottom", () => {
+  const frames = specs("state");
+  const l = layoutGraph(model, frames, new Set(), () => ({ lines: 1, who: false }), { w: 1000, h: 700 }, "lanes");
+  expect(l.frames.length).toBeGreaterThan(2);
+  for (const f of l.frames) {
+    expect(f.box.x).toBe(0);
+    expect(f.box.w).toBe(l.frames[0]?.box.w as number);
+  }
+  for (let i = 1; i < l.frames.length; i++) {
+    const prev = l.frames[i - 1]?.box as Box;
+    expect(l.frames[i]?.box.y as number).toBeGreaterThanOrEqual(prev.y + prev.h);
+  }
+});
+
+test("a lane wraps its stories when it is narrower than all of them side by side", () => {
+  const items = ["a", "b", "c", "d"].map((id) => ({ id, w: 200, h: 40 }));
+  const p = packBoxes(items, [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "d" }], 8, 20, 2, false, 450);
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => p.boxes.get(id) as Box);
+  expect(a?.y).toBe(b?.y);
+  expect(c?.y as number).toBeGreaterThan((a?.y as number) + 40);
+  expect(c?.x).toBe(0);
+  expect(d?.x as number).toBeGreaterThan(0);
+  expect(p.width).toBeLessThanOrEqual(450);
+});
+
+test("by Feature the frame called none is last: below every other frame, flush left", () => {
+  const frames: FrameSpec[] = [...specs("feature").filter((f) => f.id !== "none"), { id: "none", stories: ["s-d001"], headH: 48, minW: 0 }];
+  const l = layoutGraph(model, frames, new Set(), () => ({ lines: 1, who: false }), { w: 1400, h: 900 }, "columns");
+  const none = l.frames.find((f) => f.id === "none")?.box as Box;
+  const left = Math.min(...l.frames.map((f) => f.box.x));
+  expect(none.x).toBe(left);
+  for (const f of l.frames) if (f.id !== "none") expect(f.box.y + f.box.h).toBeLessThanOrEqual(none.y);
 });

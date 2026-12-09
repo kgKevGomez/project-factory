@@ -94,9 +94,10 @@ function shelf(items: Item[], target: number, gap: number, top: number, boxes: M
  * rows, the ranks are left-aligned columns). The others fill free cells in those columns (above or below the ranked
  * boxes, without making the layout taller) and then go in rows under them, as wide as the ranks; with no ranks at all
  * they go in rows about `aspect` times wider than tall. With `stacked` the ranks are rows top to bottom instead, and
- * the others go in rows under them. Positions are top-left corners.
+ * the others go in rows under them. With `wrapW` the ranks wrap to a new band under the first when the next rank would
+ * not fit in that width (and the others only go in rows). Positions are top-left corners.
  */
-export function packBoxes(items: Item[], edges: Edge[], gap: number, rankGap: number, aspect: number, stacked = false): Packed {
+export function packBoxes(items: Item[], edges: Edge[], gap: number, rankGap: number, aspect: number, stacked = false, wrapW?: number): Packed {
   const boxes = new Map<string, Box>();
   if (items.length === 0) return { boxes, width: 0, height: 0 };
   const known = new Set(items.map((i) => i.id));
@@ -166,9 +167,36 @@ export function packBoxes(items: Item[], edges: Edge[], gap: number, rankGap: nu
     }
     width = Math.max(0, x - rankGap);
     height = Math.max(...[...boxes.values()].map((b) => b.y + b.h));
+    if (wrapW !== undefined) {
+      let bandY = 0;
+      let bandX = 0;
+      let pending: Box[] = [];
+      let maxW = 0;
+      const flush = () => {
+        if (pending.length === 0) return;
+        const top = Math.min(...pending.map((b) => b.y));
+        const bottom = Math.max(...pending.map((b) => b.y + b.h));
+        for (const b of pending) b.y += bandY - top;
+        bandY += bottom - top + gap;
+        pending = [];
+        bandX = 0;
+      };
+      columns.forEach((col, c) => {
+        if (bandX > 0 && bandX + (colW[c] as number) > wrapW) flush();
+        for (const b of col) {
+          b.x = bandX;
+          pending.push(b);
+        }
+        bandX += (colW[c] as number) + rankGap;
+        maxW = Math.max(maxW, bandX - rankGap);
+      });
+      flush();
+      width = maxW;
+      height = Math.max(0, bandY - gap);
+    }
     // Free cells in the ranks: under the lowest box of a column, or above its highest, inside the height.
     const rest: Item[] = [];
-    for (const it of loose) {
+    for (const it of wrapW !== undefined ? [] : loose) {
       let spot: Box | null = null;
       for (let c = 0; c < columns.length && !spot; c++) {
         const col = columns[c] as Box[];
@@ -182,11 +210,11 @@ export function packBoxes(items: Item[], edges: Edge[], gap: number, rankGap: nu
       if (spot) boxes.set(it.id, spot);
       else rest.push(it);
     }
-    loose = rest;
+    if (wrapW === undefined) loose = rest;
   }
   if (loose.length > 0) {
-    let target = width;
-    if (chain.length === 0) target = Math.sqrt(loose.reduce((a, i) => a + (i.w + gap) * (i.h + gap), 0) * aspect);
+    let target = wrapW ?? width;
+    if (chain.length === 0 && wrapW === undefined) target = Math.sqrt(loose.reduce((a, i) => a + (i.w + gap) * (i.h + gap), 0) * aspect);
     target = Math.max(target, ...loose.map((i) => i.w));
     const top = chain.length > 0 ? height + gap : 0;
     const g = shelf(loose, target, gap, top, boxes);
@@ -391,11 +419,11 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
  * lies to the left on the same level. `anchorY` is where a side edge meets a box, from its top. When the curve would
  * run over one of `obstacles`, the edge takes a path along the gaps between boxes instead, when there is one.
  */
-export function route(a: Box, b: Box, anchorY: (box: Box) => number, obstacles: readonly Box[] = []): string {
+export function route(a: Box, b: Box, anchorY: (box: Box) => number, obstacles: readonly Box[] = [], preferVertical = false): string {
   let from: Point;
   let to: Point;
   let dir: Point;
-  if (b.x >= a.x + a.w + 12) {
+  if (b.x >= a.x + a.w + 12 && !(preferVertical && b.y >= a.y + a.h)) {
     from = { x: a.x + a.w, y: a.y + anchorY(a) };
     to = { x: b.x, y: b.y + anchorY(b) };
     dir = DIRS[0] as Point;
@@ -482,53 +510,6 @@ interface Arrangement {
   height: number;
   /** Area of the bounding box not covered by frames. */
   empty: number;
-}
-
-/** Frames side by side in wrapped rows; frames of a row share the row's height. */
-function arrangeRows(sizes: Size[], canvas: Size): Arrangement {
-  const maxW = Math.max(...sizes.map((s) => s.w));
-  const total = sizes.reduce((a, s) => a + s.w, 0) + FRAME_GAP * (sizes.length - 1);
-  let best: Arrangement | null = null;
-  let bestScore = -1;
-  const seen = new Set<string>();
-  for (let w = maxW; w < total + 24; w += 24) {
-    const rows: number[][] = [];
-    let cur: number[] = [];
-    let curW = 0;
-    sizes.forEach((s, i) => {
-      if (cur.length > 0 && curW + FRAME_GAP + s.w > Math.min(w, total)) {
-        rows.push(cur);
-        cur = [];
-        curW = 0;
-      }
-      curW += (cur.length > 0 ? FRAME_GAP : 0) + s.w;
-      cur.push(i);
-    });
-    if (cur.length > 0) rows.push(cur);
-    const key = rows.map((r) => r.join(".")).join("|");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const boxes: Box[] = [];
-    let y = 0;
-    let width = 0;
-    for (const row of rows) {
-      const h = Math.max(...row.map((i) => (sizes[i] as Size).h));
-      let x = 0;
-      for (const i of row) {
-        const s = sizes[i] as Size;
-        boxes[i] = { x, y, w: s.w, h };
-        x += s.w + FRAME_GAP;
-      }
-      width = Math.max(width, x - FRAME_GAP);
-      y += h + FRAME_GAP;
-    }
-    const score = Math.min(canvas.w / width, canvas.h / (y - FRAME_GAP));
-    if (score > bestScore + 1e-9) {
-      bestScore = score;
-      best = { boxes, width, height: y - FRAME_GAP, empty: 0 };
-    }
-  }
-  return best as Arrangement;
 }
 
 /** How frames depend on each other: the ranked frames in columns, the frames that depend on nothing and wait on nothing apart. */
@@ -644,6 +625,9 @@ function arrangeColumns(sizes: Size[], plan: FramePlan, canvas: Size): Arrangeme
     heights[c] = (heights[c] as number) + (sizes[f] as Size).h + FRAME_GAP;
     return c;
   });
+  // Frames that depend on nothing stack in the first column, unless that is taller than the canvas.
+  const stacked = build(fillers.map(() => 0));
+  if (stacked.height <= canvas.h) return stacked;
   let best = build(greedy);
   if ((cols + 1) ** fillers.length <= 4000) {
     const assign = fillers.map(() => 0);
@@ -659,18 +643,25 @@ function arrangeColumns(sizes: Size[], plan: FramePlan, canvas: Size): Arrangeme
   return best;
 }
 
-export type Arrange = "columns" | "rows";
+export type Arrange = "columns" | "lanes";
 
 /** Widths tried for the contents of a frame: from tall and narrow to short and wide. */
 const ASPECTS = [1.2, 1.7, 2.6, 4, 7, 12];
+/** A done story shown for the selection: one compact line. */
+const DONE_W = 208;
+const DONE_H = 32;
 
 /**
  * Frames on the canvas, the stories of each frame laid out inside it. Each story is a box as wide as its tasks plus
- * padding and no less than STORY_W (`measure` gives the number of title lines it needs at a width and whether a row of who
- * is working shows when it is collapsed; the stories in `open` grow to hold their tasks). `columns` puts the frames in columns by dependency, left to right; `rows` puts them in
- * wrapped rows of the same height. Both pick what shows the whole graph at the largest scale in `canvas`. With
- * `stack`, the stories of a frame run top to bottom instead of left to right, but only when the graph does not fit at
- * scale 0.9 left to right and stacking raises the scale by at least 3 percent.
+ * padding and no less than STORY_W (`measure` gives the number of title lines it needs at a width and whether a row of
+ * who is working shows when it is collapsed; the stories in `open` grow to hold their tasks).
+ *
+ * `columns` puts the frames in columns by dependency, left to right, with the frame called `none` always last, under
+ * everything and flush left; frames that depend on nothing stack in the first column. `lanes` stacks the frames as
+ * lanes from top to bottom, all starting at the left edge and as wide as the widest, their stories wrapping inside the
+ * lane. Both pick what shows the whole graph at the largest scale in `canvas`. With `stack`, the stories of a frame run
+ * top to bottom instead of left to right, but only when the graph does not fit at scale 0.9 left to right and
+ * stacking raises the scale by at least 3 percent.
  */
 export function layoutGraph(
   model: GraphModel,
@@ -684,7 +675,9 @@ export function layoutGraph(
   const tasks = new Map<string, TaskLayout>();
   const sizeOf = new Map<string, Size>();
   for (const s of model.stories) {
-    if (open.has(s.id) && s.tasks.length > 0) {
+    if (s.done) {
+      sizeOf.set(s.id, { w: DONE_W, h: DONE_H });
+    } else if (open.has(s.id) && s.tasks.length > 0) {
       const t = layoutTasks(s);
       const w = Math.max(STORY_W, t.width + PAD * 2);
       tasks.set(s.id, t);
@@ -694,96 +687,158 @@ export function layoutGraph(
       sizeOf.set(s.id, { w: STORY_W, h: collapsedHeight(m.lines, m.who) });
     }
   }
-
-  const variants = frames.map((f) => {
-    const items = f.stories.flatMap((id) => {
+  const itemsOf = (f: FrameSpec): Item[] =>
+    f.stories.flatMap((id) => {
       const size = sizeOf.get(id);
       return size ? [{ id, ...size }] : [];
     });
+  const edgesOf = (f: FrameSpec): Edge[] => {
     const ids = new Set(f.stories);
-    const edges = model.storyEdges.filter((e) => ids.has(e.from) && ids.has(e.to));
-    const packs: Packed[] = [];
-    for (const stacked of stack ? [false, true] : [false]) {
-      for (const aspect of ASPECTS) {
-        const p = packBoxes(items, edges, STORY_GAP, 28, aspect, stacked);
-        if (!packs.some((q) => q.width === p.width && q.height === p.height)) packs.push({ ...p, stacked });
-      }
-    }
-    return packs;
-  });
-  const sizeFor = (i: number, v: number): Size => {
-    const f = frames[i] as FrameSpec;
-    const packs = variants[i] as Packed[];
-    const c = packs[Math.min(v, packs.length - 1)] as Packed;
+    return model.storyEdges.filter((e) => ids.has(e.from) && ids.has(e.to));
+  };
+  const frameSize = (f: FrameSpec, c: Packed): Size => {
     const inner = f.stories.length === 0 ? { w: 0, h: EMPTY_H } : { w: c.width, h: c.height };
     return { w: Math.max(inner.w + FRAME_PAD * 2, f.minW), h: f.headH + inner.h + FRAME_PAD };
   };
-
   const area = { w: Math.max(1, canvas.w - 24), h: Math.max(1, canvas.h - 24) };
-  const plan = arrange === "columns" ? planFrames(model, frames) : null;
-  // Frames that depend on nothing at all go in up to three columns of their own.
-  if (plan && plan.columns.length === 0) plan.columns = Array.from({ length: Math.min(3, plan.fillers.length) }, () => []);
-  const byColumns = plan !== null && plan.columns.length > 0;
-  const evaluate = (choice: number[]): Arrangement => {
-    const sizes = choice.map((v, i) => sizeFor(i, v));
-    return byColumns && plan ? arrangeColumns(sizes, plan, area) : arrangeRows(sizes, area);
-  };
-  const score = (a: Arrangement): number[] => [byColumns ? Math.min(1, area.w / a.width, area.h / a.height) : Math.min(area.w / a.width, area.h / a.height), -a.empty];
-  const beats = (a: Arrangement, b: Arrangement, margin = 1): boolean => {
-    const sa = score(a);
-    const sb = score(b);
-    return (sa[0] as number) > (sb[0] as number) * margin + 1e-6 || (Math.abs((sa[0] as number) - (sb[0] as number)) <= 1e-6 && (sa[1] as number) > (sb[1] as number) + 1e-6);
-  };
+  const kOf = (w: number, h: number): number => Math.min(1, area.w / w, area.h / h);
 
-  let choice = variants.map((packs) => Math.min(1, packs.filter((p) => !p.stacked).length - 1));
-  let best: Arrangement | null = frames.length > 0 ? evaluate(choice) : null;
-  const descend = (allowStacked: boolean) => {
-    for (let pass = 0; pass < 2 && best; pass++) {
-      frames.forEach((_, i) => {
-        const packs = variants[i] as Packed[];
-        for (let v = 0; v < packs.length; v++) {
-          if (v === choice[i] || (!allowStacked && packs[v]?.stacked)) continue;
-          const next = [...choice];
-          next[i] = v;
-          const a = evaluate(next);
-          const gain = packs[v]?.stacked && !packs[choice[i] as number]?.stacked ? 1.03 : 1;
-          if (best && beats(a, best, gain)) {
-            best = a;
-            choice = next;
-          }
-        }
-      });
-    }
-  };
-  descend(false);
-  if (stack && best && (score(best)[0] as number) < 0.9) descend(true);
-
-  const outFrames: FrameLayout[] = [];
-  const stories = new Map<string, StoryLayout>();
+  let boxes: Box[] = [];
+  let chosen: Packed[] = [];
   let width = 0;
   let height = 0;
-  if (best) {
-    frames.forEach((f, i) => {
-      const box = best?.boxes[i] as Box;
-      outFrames.push({ id: f.id, box, headH: f.headH });
-      const packs = variants[i] as Packed[];
-      const c = packs[Math.min(choice[i] as number, packs.length - 1)] as Packed;
-      for (const [id, b] of c.boxes) {
-        const size = sizeOf.get(id) as Size;
-        stories.set(id, { box: { x: box.x + FRAME_PAD + b.x, y: box.y + f.headH + b.y, w: size.w, h: size.h }, tasks: tasks.get(id) ?? null });
+
+  if (arrange === "lanes") {
+    // One width for every lane: the one that shows the whole graph at the largest scale.
+    const widest = Math.max(0, ...frames.flatMap((f) => itemsOf(f).map((i) => i.w + FRAME_PAD * 2)), ...frames.map((f) => f.minW));
+    const longest = Math.max(widest, ...frames.map((f) => itemsOf(f).reduce((a, i) => a + i.w + 28, FRAME_PAD * 2 - 28)));
+    let best: { score: number[]; packs: Packed[]; w: number; h: number } | null = null;
+    const seen = new Set<string>();
+    for (let w = widest; w < longest + 40; w += 40) {
+      const wrap = Math.max(1, Math.min(w, longest) - FRAME_PAD * 2);
+      const packs = frames.map((f) => packBoxes(itemsOf(f), edgesOf(f), STORY_GAP, 28, 1.7, false, wrap));
+      const sizes = frames.map((f, i) => frameSize(f, packs[i] as Packed));
+      const lw = Math.max(0, ...sizes.map((s) => s.w));
+      const lh = sizes.reduce((a, s) => a + s.h, 0) + FRAME_GAP * Math.max(0, sizes.length - 1);
+      const key = `${lw}x${lh}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const score = [kOf(lw, lh), -(lw * lh)];
+      const better = !best || (score[0] as number) > (best.score[0] as number) + 1e-6 || (Math.abs((score[0] as number) - (best.score[0] as number)) <= 1e-6 && (score[1] as number) > (best.score[1] as number));
+      if (better) best = { score, packs, w: lw, h: lh };
+    }
+    if (best) {
+      chosen = best.packs;
+      const laneW = best.w;
+      let y = 0;
+      boxes = frames.map((f, i) => {
+        const size = frameSize(f, chosen[i] as Packed);
+        const b = { x: 0, y, w: laneW, h: size.h };
+        y += size.h + FRAME_GAP;
+        return b;
+      });
+      width = best.w;
+      height = best.h;
+    }
+  } else if (frames.length > 0) {
+    const variants = frames.map((f) => {
+      const items = itemsOf(f);
+      const edges = edgesOf(f);
+      const packs: Packed[] = [];
+      for (const stacked of stack ? [false, true] : [false]) {
+        for (const aspect of ASPECTS) {
+          const p = packBoxes(items, edges, STORY_GAP, 28, aspect, stacked);
+          if (!packs.some((q) => q.width === p.width && q.height === p.height)) packs.push({ ...p, stacked });
+        }
       }
+      return packs;
+    });
+    const sizeFor = (i: number, v: number): Size => {
+      const packs = variants[i] as Packed[];
+      return frameSize(frames[i] as FrameSpec, packs[Math.min(v, packs.length - 1)] as Packed);
+    };
+    // "No Feature" is always the last thing, flush left under the other frames.
+    const bottom = frames.findIndex((f) => f.id === "none");
+    const main = frames.flatMap((_, i) => (i === bottom ? [] : [i]));
+    const plan = planFrames(
+      model,
+      main.map((i) => frames[i] as FrameSpec),
+    );
+    // Frames that depend on nothing at all go in up to three columns of their own.
+    if (plan.columns.length === 0) plan.columns = Array.from({ length: Math.min(3, plan.fillers.length) }, () => []);
+    const evaluate = (choice: number[]): Arrangement => {
+      const sizes = choice.map((v, i) => sizeFor(i, v));
+      const arr: Arrangement = main.length > 0 ? arrangeColumns(main.map((i) => sizes[i] as Size), plan, area) : { boxes: [], width: 0, height: 0, empty: 0 };
+      const out: Box[] = [];
+      main.forEach((i, k) => {
+        out[i] = arr.boxes[k] as Box;
+      });
+      let w = arr.width;
+      let h = arr.height;
+      if (bottom >= 0) {
+        const s = sizes[bottom] as Size;
+        const y = main.length > 0 ? h + FRAME_GAP : 0;
+        out[bottom] = { x: 0, y, w: s.w, h: s.h };
+        h = y + s.h;
+        w = Math.max(w, s.w);
+      }
+      return { boxes: out, width: w, height: h, empty: w * h - sizes.reduce((a, s) => a + s.w * s.h, 0) };
+    };
+    const score = (a: Arrangement): number[] => [kOf(a.width, a.height), -a.empty];
+    const beats = (a: Arrangement, b: Arrangement, margin = 1): boolean => {
+      const sa = score(a);
+      const sb = score(b);
+      return (sa[0] as number) > (sb[0] as number) * margin + 1e-6 || (Math.abs((sa[0] as number) - (sb[0] as number)) <= 1e-6 && (sa[1] as number) > (sb[1] as number) + 1e-6);
+    };
+    let choice = variants.map((packs) => Math.min(1, packs.filter((p) => !p.stacked).length - 1));
+    let best: Arrangement = evaluate(choice);
+    const descend = (allowStacked: boolean) => {
+      for (let pass = 0; pass < 2; pass++) {
+        frames.forEach((_, i) => {
+          const packs = variants[i] as Packed[];
+          for (let v = 0; v < packs.length; v++) {
+            if (v === choice[i] || (!allowStacked && packs[v]?.stacked)) continue;
+            const next = [...choice];
+            next[i] = v;
+            const a = evaluate(next);
+            const gain = packs[v]?.stacked && !packs[choice[i] as number]?.stacked ? 1.03 : 1;
+            if (beats(a, best, gain)) {
+              best = a;
+              choice = next;
+            }
+          }
+        });
+      }
+    };
+    descend(false);
+    if (stack && (score(best)[0] as number) < 0.9) descend(true);
+    boxes = best.boxes;
+    chosen = choice.map((v, i) => {
+      const packs = variants[i] as Packed[];
+      return packs[Math.min(v, packs.length - 1)] as Packed;
     });
     width = best.width;
     height = best.height;
   }
 
+  const outFrames: FrameLayout[] = [];
+  const stories = new Map<string, StoryLayout>();
+  frames.forEach((f, i) => {
+    const box = boxes[i] as Box;
+    outFrames.push({ id: f.id, box, headH: f.headH });
+    for (const [id, b] of (chosen[i] as Packed).boxes) {
+      const size = sizeOf.get(id) as Size;
+      stories.set(id, { box: { x: box.x + FRAME_PAD + b.x, y: box.y + f.headH + b.y, w: size.w, h: size.h }, tasks: tasks.get(id) ?? null });
+    }
+  });
+
   // Edges keep clear of the stories and of the title of each frame.
-  const heads: Box[] = outFrames.map((f, i) => ({ x: f.box.x, y: f.box.y, w: Math.min(f.box.w, Math.max(160, (frames[i] as FrameSpec).minW)), h: f.headH }));
+  const heads: Box[] = outFrames.map((f, i) => ({ x: f.box.x, y: f.box.y, w: Math.min(f.box.w, Math.max(160, (frames[i] as FrameSpec).minW)), h: Math.max(16, f.headH - 14) }));
   const obstacles = [...[...stories.values()].map((s) => s.box), ...heads];
   const edges = model.storyEdges.flatMap((edge) => {
     const a = stories.get(edge.from);
     const b = stories.get(edge.to);
-    return a && b ? [{ edge, d: route(a.box, b.box, () => ANCHOR_Y, obstacles) }] : [];
+    return a && b ? [{ edge, d: route(a.box, b.box, () => ANCHOR_Y, obstacles, arrange === "lanes") }] : [];
   });
   return { frames: outFrames, stories, edges, width, height };
 }

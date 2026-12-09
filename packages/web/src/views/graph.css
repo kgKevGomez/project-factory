@@ -28,6 +28,7 @@
 
 .graph-detail { position: absolute; top: var(--sp-3); right: var(--sp-3); width: 280px; max-height: calc(100% - var(--sp-6) - var(--sp-6)); overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
 .graph-detail.left { right: auto; left: var(--sp-3); }
+.graph-detail.bottom { top: auto; bottom: 60px; }
 .graph-detail-title { font-weight: var(--fw-medium); line-height: var(--lh-tight); }
 .graph-related { display: flex; flex-direction: column; gap: var(--sp-1); }
 .graph-related li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-sm); }
@@ -87,14 +88,11 @@
 .arrow.crit { fill: var(--ink); }
 .arrow.lit { fill: var(--link); }
 
-/* done stories: a slim strip under the graph */
-.graph-done { flex: none; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); background: var(--surface); }
-.graph-done-label { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); height: 24px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.graph-done-items { max-height: 148px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-width: 0; }
-.graph-done-item { display: inline-flex; align-items: center; gap: var(--sp-2); height: 24px; padding: 0 var(--sp-2); max-width: 420px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: var(--fs-sm); }
-.graph-done-item:hover { background: var(--surface-2); text-decoration: none; }
-.graph-done-item .id { color: var(--muted); }
-.graph-done-title { max-width: 200px; }
-.graph-done-feature { max-width: 120px; font-size: var(--fs-xs); }
-.graph-done-more { height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+/* done prerequisites of the selected story: compact, muted */
+.gnode.done-node { opacity: 0.8; }
+.gnode.done-node .gbox { fill: var(--surface-2); stroke-dasharray: 4 3; }
+.gnode.done-node .t-title { font-weight: var(--fw-regular); fill: var(--text-2); }
+.gnode.done-node.faded { opacity: 0.3; }
+.gnode .done-check { fill: none; stroke: var(--ok); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.gedge.done-edge { stroke-dasharray: 5 4; }
 .graph-done-deps { opacity: 0.85; }

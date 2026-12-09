@@ -19,6 +19,8 @@ export interface GraphStoryNode {
   tasks: GraphTaskNode[];
   /** Edges between this story's tasks, from the task that blocks to the task it blocks. */
   taskEdges: Edge[];
+  /** A done story shown because the selected story depends on it: a compact node with no tasks. */
+  done: boolean;
 }
 
 export interface GraphModel {
@@ -28,8 +30,6 @@ export interface GraphModel {
   /** Node IDs: a story ID, or `<story>/<task>`. */
   upstream(id: string): Set<string>;
   downstream(id: string): Set<string>;
-  /** Done stories: not on the canvas, listed in the strip under it. */
-  done: StorySummary[];
   /** Cancelled stories in the project, shown or not. */
   cancelled: number;
 }
@@ -40,9 +40,29 @@ export function taskNodeId(story: string, task: string): string {
 
 export interface GraphOptions {
   showCancelled: boolean;
+  /** The selected story: the done stories it depends on, directly or through other done stories, are shown too. */
+  reveal?: string | null;
 }
 
-/** The stories on the canvas: not done (those go to the strip) and not cancelled unless `showCancelled`. */
+/** The done stories `id` depends on, directly and through other done stories. */
+export function donePrerequisites(stories: readonly StorySummary[], id: string): string[] {
+  const byId = new Map(stories.map((s) => [s.id, s]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const visit = (sid: string) => {
+    for (const d of byId.get(sid)?.depends_on ?? []) {
+      const dep = byId.get(d);
+      if (!dep || dep.status !== "done" || seen.has(d)) continue;
+      seen.add(d);
+      out.push(d);
+      visit(d);
+    }
+  };
+  visit(id);
+  return out;
+}
+
+/** The stories on the canvas: not done and not cancelled unless `showCancelled`. */
 export function visibleStories(stories: StorySummary[], opts: GraphOptions): StorySummary[] {
   return stories.filter((s) => (s.status === "cancelled" ? opts.showCancelled : s.status !== "done"));
 }
@@ -60,19 +80,29 @@ function closure(start: string, next: Map<string, string[]>): Set<string> {
 }
 
 export function buildGraph(project: Pick<ProjectExport, "stories">, opts: GraphOptions): GraphModel {
-  const shown = visibleStories(project.stories, opts);
+  const active = visibleStories(project.stories, opts);
+  const revealed = opts.reveal && active.some((s) => s.id === opts.reveal) ? new Set(donePrerequisites(project.stories, opts.reveal)) : new Set<string>();
+  const shown = project.stories.filter((s) => (s.status === "done" ? revealed.has(s.id) : active.includes(s)));
   const ids = new Set(shown.map((s) => s.id));
   const stories: GraphStoryNode[] = shown.map((story) => {
+    if (story.status === "done") return { id: story.id, story, tasks: [], taskEdges: [], done: true };
     const tasks = story.tasks.map((task) => ({ id: taskNodeId(story.id, task.id), story: story.id, task }));
     const known = new Set(story.tasks.map((t) => t.id));
     const taskEdges: Edge[] = [];
     for (const t of story.tasks) {
       for (const b of t.blocked_by) if (known.has(b)) taskEdges.push({ from: taskNodeId(story.id, b), to: taskNodeId(story.id, t.id) });
     }
-    return { id: story.id, story, tasks, taskEdges };
+    return { id: story.id, story, tasks, taskEdges, done: false };
   });
   const storyEdges: Edge[] = [];
-  for (const s of shown) for (const d of s.depends_on) if (ids.has(d)) storyEdges.push({ from: d, to: s.id });
+  // A shown done story only leads into the selected story or another shown done story.
+  for (const s of shown) {
+    for (const d of s.depends_on) {
+      if (!ids.has(d)) continue;
+      if (revealed.has(d) && s.id !== opts.reveal && !revealed.has(s.id)) continue;
+      storyEdges.push({ from: d, to: s.id });
+    }
+  }
 
   const waitsOn = new Map<string, string[]>();
   const waitedBy = new Map<string, string[]>();
@@ -97,7 +127,6 @@ export function buildGraph(project: Pick<ProjectExport, "stories">, opts: GraphO
     storyEdges,
     upstream: (id) => reach(id, waitsOn),
     downstream: (id) => reach(id, waitedBy),
-    done: project.stories.filter((s) => s.status === "done"),
     cancelled: project.stories.filter((s) => s.status === "cancelled").length,
   };
 }
@@ -212,7 +241,7 @@ export function openValue(want: Iterable<string>): string | null {
 
 export type GroupMode = "feature" | "state";
 export type FeatureState = "done" | "active" | "blocked" | "ready" | "draft" | "empty";
-export type StateKey = "active" | "ready" | "blocked" | "draft" | "cancelled";
+export type StateKey = "done" | "active" | "ready" | "blocked" | "draft" | "cancelled";
 
 /**
  * A Feature's state, from its stories: done when every story that is not cancelled is done; active when any is in
@@ -247,8 +276,7 @@ export function stateTone(state: FeatureState | StateKey): string {
   return `st-${state}`;
 }
 
-export function storyStateKey(status: StoryStatus): StateKey | null {
-  if (status === "done") return null;
+export function storyStateKey(status: StoryStatus): StateKey {
   return status === "in_progress" || status === "in_review" ? "active" : status;
 }
 
@@ -278,8 +306,8 @@ function segmentsOf(stories: readonly Pick<StorySummary, "status">[]): GraphGrou
   });
 }
 
-const STATE_ORDER: readonly StateKey[] = ["active", "ready", "blocked", "draft", "cancelled"];
-const STATE_TITLES: Record<StateKey, string> = { active: "Active", ready: "Ready to start", blocked: "Blocked", draft: "Draft", cancelled: "Cancelled" };
+const STATE_ORDER: readonly StateKey[] = ["done", "active", "ready", "blocked", "draft", "cancelled"];
+const STATE_TITLES: Record<StateKey, string> = { done: "Done", active: "Active", ready: "Ready to start", blocked: "Blocked", draft: "Draft", cancelled: "Cancelled" };
 
 /**
  * The frames of the canvas. By Feature: one per Feature that has no stories at all or at least one shown, in the order

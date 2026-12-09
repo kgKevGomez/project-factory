@@ -560,10 +560,10 @@ One search field, and filters added from a menu: status, Feature, repo, impacted
 
 **Dependency graph.** Every unfinished story is on the canvas, laid out left to right. An arrow from A to B means B waits on A. Edges are `depends_on` between stories and `blocked_by` between tasks.
 - Frames group the stories, with a switch:
-  - by Feature: one frame per Feature with its state, how many of its stories are done, and its target date (marked when the date has passed and the Feature is not done); stories in no Feature share one frame;
-  - by state: Active (in progress and in review), Ready to start, Blocked, Draft.
+  - by Feature: one frame per Feature with its state, how many of its stories are done, and its target date (marked when the date has passed and the Feature is not done). A Feature that others wait on sits to the left of them. Stories in no Feature share one frame, always at the bottom;
+  - by state: lanes stacked top to bottom, all starting on the left: Active (in progress and in review), Ready to start, Blocked, Draft.
 - Stories start collapsed: ID, status, title, task bar and who is working. Expanding a story shows its tasks inside it; all can be expanded or collapsed at once.
-- Done stories are not in the graph. They are listed in a slim "Done" strip under it, each opening its story.
+- Done stories are not in the graph. When a story is selected, the done stories it depended on appear beside it, muted, and leave again when the selection is cleared.
 - A blocked story or task says what it is blocked by. Each story shows how many unfinished stories are waiting on it, and the longest chain of unfinished stories is drawn stronger.
 - Selecting a story, a task or a frame highlights it with everything it waits on and everything that waits on it, and a card lists what it is blocked by and what is waiting on it.
 - Assigned tasks carry the driver and the agent.

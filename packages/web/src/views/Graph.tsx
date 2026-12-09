@@ -525,7 +525,7 @@ function Detail({
   features,
   id,
   nowMs,
-  left,
+  corner,
   cardRef,
   onClear,
 }: {
@@ -534,8 +534,8 @@ function Detail({
   features: readonly FeatureSummary[];
   id: string;
   nowMs: number;
-  /** The card moves to the left corner when the selection sits under the right one. */
-  left: boolean;
+  /** The card moves to another corner when the selection sits under the top right one. */
+  corner: { left: boolean; bottom: boolean };
   cardRef: RefObject<HTMLElement | null>;
   onClear: () => void;
 }) {
@@ -566,7 +566,7 @@ function Detail({
     waiting = model.storyEdges.filter((e) => e.from === id).map((e) => storyItem(e.to));
   }
   return (
-    <aside ref={cardRef} className={`graph-detail${left ? " left" : ""}`} data-testid="graph-detail" aria-label="Selection">
+    <aside ref={cardRef} className={`graph-detail${corner.left ? " left" : ""}${corner.bottom ? " bottom" : ""}`} data-testid="graph-detail" aria-label="Selection">
       <div className="row between">
         <div className="row">
           {status ? <StatusPill status={status} /> : null}
@@ -617,67 +617,40 @@ function Detail({
   );
 }
 
-// ---- done work ----
+// ---- done prerequisites ----
 
-const STRIP_ROWS = 2;
-
-/** Width an item of the strip takes, to know how many fit in two rows. */
-function stripItemWidth(s: StorySummary, feature: string | undefined): number {
-  return 14 + 6 + textWidth(s.id, "idxs") + 6 + Math.min(textWidth(s.title, "sm"), 200) + (feature ? 8 + Math.min(textWidth(feature, "xs"), 120) : 0) + 16;
-}
-
-/** Done stories leave the graph: one compact link each, two rows, then "+N more". */
-function DoneStrip({ stories, features, width }: { stories: StorySummary[]; features: readonly FeatureSummary[]; width: number }) {
-  const [all, setAll] = useState(false);
-  const title = (s: StorySummary) => features.find((f) => f.id === s.feature)?.title;
-  const room = Math.max(0, width - 24 - 80);
-  let shown = stories.length;
-  if (!all) {
-    let row = 0;
-    let used = 0;
-    shown = 0;
-    for (const s of stories) {
-      const w = stripItemWidth(s, title(s)) + 8;
-      if (used + w > room && used > 0) {
-        row++;
-        used = 0;
-      }
-      if (row >= STRIP_ROWS) break;
-      used += w;
-      shown++;
-    }
-    // Keep the row for the button.
-    if (shown < stories.length && shown === 0) shown = 1;
-  }
-  const more = stories.length - shown;
+/** A done story shown because the selected story depends on it: one muted line. */
+function DoneNode({ node, box, state, onOpen }: { node: GraphStoryNode; box: Box; state: NodeState; onOpen: (story: string) => void }) {
+  const s = node.story;
+  const idW = textWidth(s.id, "idxs");
   return (
-    <div className="graph-done" data-testid="graph-done-strip">
-      <span className="graph-done-label">
-        Done <span className="muted num">{stories.length}</span>
-      </span>
-      <div className="graph-done-items">
-        {stories.slice(0, shown).map((s) => (
-          <StoryLink key={s.id} id={s.id} className="graph-done-item" testId={`graph-done-${s.id}`} title={`${s.id} ${s.title}`}>
-            <span className="tone-ok tone-text">
-              <Icon name="check" size={14} />
-            </span>
-            <span className="id">{s.id}</span>
-            <span className="graph-done-title truncate">{s.title}</span>
-            {title(s) ? <span className="muted truncate graph-done-feature">{title(s)}</span> : null}
-          </StoryLink>
-        ))}
-        {more > 0 ? (
-          <button type="button" className="btn graph-done-more" data-testid="graph-done-more" onClick={() => setAll(true)}>
-            {`+${more} more`}
-          </button>
-        ) : null}
-        {all && stories.length > 0 ? (
-          <button type="button" className="btn graph-done-more" data-testid="graph-done-less" onClick={() => setAll(false)}>
-            Show fewer
-          </button>
-        ) : null}
-      </div>
-    </div>
+    <g
+      className={`gnode story done-node ${state}`}
+      transform={`translate(${box.x},${box.y})`}
+      data-testid={`graph-story-${s.id}`}
+      data-status="done"
+      data-done="true"
+      tabIndex={0}
+      role="group"
+      aria-label={`${s.id} ${s.title}, done`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen(s.id);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onOpen(s.id);
+      }}
+    >
+      <title>{`${s.id} ${s.title}: done`}</title>
+      <rect className="gbox" width={box.w} height={box.h} rx="6" />
+      <path className="done-check" d="m3 8.5 3.25 3.25L13 4.5" transform="translate(8,8)" />
+      <text className="t-id" x="30" y="20" style={{ fontSize: "var(--fs-xs)" }}>
+        {s.id}
+      </text>
+      <text className="t-title" x={30 + idW + 8} y="20">
+        {ellipsize(s.title, box.w - 30 - idW - 8 - 10, "title")}
+      </text>
+    </g>
   );
 }
 
@@ -689,7 +662,9 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
   const hrefOf = useStoryHref();
   const showCancelled = query.cancelled === "1";
   const mode: GroupMode = query.group === "feature" || query.group === "state" ? query.group : project.features.length > 0 ? "feature" : "state";
-  const model = useMemo(() => buildGraph(project, { showCancelled }), [project, showCancelled]);
+  // The done stories a selected story depends on are shown for as long as it is selected.
+  const reveal = query.sel && !query.sel.startsWith("group:") ? linkLabel(query.sel).story : null;
+  const model = useMemo(() => buildGraph(project, { showCancelled, reveal }), [project, showCancelled, reveal]);
   const open = useMemo(() => openStories(model, query.open), [model, query.open]);
   const expandable = useMemo(() => model.stories.filter((s) => s.tasks.length > 0).map((s) => s.id), [model]);
   const groups = useMemo(() => groupStories(model, project, mode), [model, project, mode]);
@@ -769,7 +744,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
         open,
         (id, width) => ({ lines: titles(id, width).length, who: !open.has(id) && workersOf(id).length > 0 }),
         canvasArea,
-        mode === "feature" ? "columns" : "rows",
+        mode === "feature" ? "columns" : "lanes",
         mode === "feature",
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -783,6 +758,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
   const moved = useRef(false);
   const [animating, setAnimating] = useState(false);
   const panned = useRef(false);
+  const refitted = useRef(false);
   const setView = (v: View) => {
     viewRef.current = v;
     setViewState(v);
@@ -803,7 +779,12 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
       fitKeyRef.current = fitKey;
       touched.current = false;
     }
-    if (!touched.current) setView(fitView(layout.width, layout.height, canvasArea, MIN_FIT, FIT_PAD));
+    if (!touched.current) {
+      const next = fitView(layout.width, layout.height, canvasArea, MIN_FIT, FIT_PAD);
+      if (refitted.current) glide(next);
+      else setView(next);
+      refitted.current = true;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, size.w, size.h, layout.width, layout.height]);
 
@@ -886,20 +867,27 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
   };
   const markerOf = (st: string, crit: boolean) => (st === "lit" ? "url(#arrow-lit)" : crit ? "url(#arrow-crit)" : "url(#arrow)");
 
-  // The card goes to the corner where it covers less of what is lit.
-  const cardCover = (leftSide: boolean): number => {
+  // The card goes to the corner where it covers least of what is lit: top right unless another one is clearly better.
+  const cardCover = (leftSide: boolean, bottom: boolean): number => {
     const x0 = leftSide ? 12 : size.w - DETAIL_W - 12;
+    const y0 = bottom ? Math.max(12, size.h - detailH - 60) : 12;
     let cover = 0;
     for (const id of related ?? []) {
       const b = layout.stories.get(linkLabel(id).story)?.box;
       if (!b || id.includes("/")) continue;
       const bx = view.x + b.x * view.k;
       const by = view.y + b.y * view.k;
-      if (bx < x0 + DETAIL_W && bx + b.w * view.k > x0 && by < 12 + detailH && by + b.h * view.k > 12) cover += id === selectedStory ? 4 : 1;
+      if (bx < x0 + DETAIL_W && bx + b.w * view.k > x0 && by < y0 + detailH && by + b.h * view.k > y0) cover += id === selectedStory ? 4 : 1;
     }
     return cover;
   };
-  const detailLeft = selected !== null && cardCover(true) < cardCover(false);
+  const corners: { left: boolean; bottom: boolean }[] = [
+    { left: false, bottom: false },
+    { left: true, bottom: false },
+    { left: false, bottom: true },
+    { left: true, bottom: true },
+  ];
+  const corner = selected === null ? (corners[0] as { left: boolean; bottom: boolean }) : corners.reduce((best, c) => (cardCover(c.left, c.bottom) < cardCover(best.left, best.bottom) ? c : best));
   useLayoutEffect(() => {
     if (detailRef.current) setDetailH(detailRef.current.offsetHeight);
   }, [selected, nowMs]);
@@ -933,7 +921,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
     panned.current = true;
     glide({ k: cur.k, x: nx, y: ny });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
+  }, [selected, size.w > 0]);
   const groupOf = new Map(groups.map((g) => [g.id, g]));
   const anyOpen = open.size > 0;
   const allOpen = expandable.length > 0 && expandable.every((id) => open.has(id));
@@ -992,7 +980,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
               return (
                 <path
                   key={`${e.edge.from}>${e.edge.to}`}
-                  className={`gedge story-edge ${st}${crit ? " crit" : ""}`}
+                  className={`gedge story-edge ${st}${crit ? " crit" : ""}${model.stories.find((x) => x.id === e.edge.from)?.done ? " done-edge" : ""}`}
                   d={e.d}
                   markerEnd={markerOf(st, crit)}
                   data-testid={`graph-edge-${e.edge.from}-${e.edge.to}`}
@@ -1019,6 +1007,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
             {model.stories.map((s) => {
               const l = layout.stories.get(s.id);
               if (!l) return null;
+              if (s.done) return <DoneNode key={s.id} node={s} box={l.box} state={stateOf(s.id)} onOpen={openStory} />;
               const isOpen = open.has(s.id) && l.tasks !== null;
               return (
                 <StoryNode
@@ -1073,9 +1062,8 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
             Fit
           </button>
         </div>
-        {selected ? <Detail model={model} stories={project.stories} features={project.features} id={selected} nowMs={nowMs} left={detailLeft} cardRef={detailRef} onClear={() => setQuery({ sel: null })} /> : null}
+        {selected ? <Detail model={model} stories={project.stories} features={project.features} id={selected} nowMs={nowMs} corner={corner} cardRef={detailRef} onClear={() => setQuery({ sel: null })} /> : null}
       </div>
-      {model.done.length > 0 ? <DoneStrip stories={model.done} features={project.features} width={size.w} /> : null}
         <div className="graph-foot">
           <span className="graph-hint">Click to highlight, double-click to open, drag to pan, scroll to zoom.</span>
           <span className="graph-key">

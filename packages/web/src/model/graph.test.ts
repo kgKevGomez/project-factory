@@ -1,20 +1,46 @@
 import { expect, test } from "bun:test";
 import { buildSample } from "../sample/index.ts";
-import { blocksCount, buildGraph, chainEdgeKeys, closedTasks, criticalChain, dueText, featureState, groupStories, openStories, openValue, relatedNodes, taskSegments, visibleStories } from "./graph.ts";
+import { blocksCount, buildGraph, chainEdgeKeys, closedTasks, criticalChain, dueText, featureState, groupStories, donePrerequisites, openStories, openValue, relatedNodes, taskSegments, visibleStories } from "./graph.ts";
 
 const { project } = buildSample(new Date("2026-12-09T12:00:00Z"));
 const HIDE = { showCancelled: false };
 const ALL = { showCancelled: true };
 
-test("done stories are not on the canvas but listed for the strip; cancelled ones show on request", () => {
+test("done stories are not on the canvas, cancelled ones show on request", () => {
   const ids = (o: { showCancelled: boolean }) => visibleStories(project.stories, o).map((s) => s.id);
   expect(ids(HIDE)).not.toContain("s-9c09");
   expect(ids(HIDE)).not.toContain("s-7a07");
   expect(ids(HIDE)).not.toContain("s-ca0a");
   expect(ids(ALL)).toContain("s-ca0a");
   expect(ids(ALL)).not.toContain("s-9c09");
-  expect(buildGraph(project, HIDE).done.map((s) => s.id).sort()).toEqual(["s-7a07", "s-9c09"]);
   expect(buildGraph(project, HIDE).cancelled).toBe(1);
+  expect(buildGraph(project, HIDE).stories.some((s) => s.done)).toBe(false);
+});
+
+test("selecting a story shows the done stories it depends on, directly and through other done stories", () => {
+  const p = structuredClone(project);
+  const a = p.stories.find((s) => s.id === "s-7a07");
+  const b = p.stories.find((s) => s.id === "s-9c09");
+  if (!a || !b) throw new Error("sample changed");
+  b.depends_on = ["s-7a07"];
+  const target = p.stories.find((s) => s.id === "s-5e05");
+  if (!target) throw new Error("sample changed");
+  target.depends_on = ["s-9c09"];
+  expect(donePrerequisites(p.stories, "s-5e05").sort()).toEqual(["s-7a07", "s-9c09"]);
+  const m = buildGraph(p, { showCancelled: false, reveal: "s-5e05" });
+  expect(m.stories.filter((s) => s.done).map((s) => s.id).sort()).toEqual(["s-7a07", "s-9c09"]);
+  expect(m.stories.find((s) => s.id === "s-7a07")?.tasks).toEqual([]);
+  expect(m.storyEdges.map((e) => `${e.from}>${e.to}`)).toContain("s-9c09>s-5e05");
+  expect(m.storyEdges.map((e) => `${e.from}>${e.to}`)).toContain("s-7a07>s-9c09");
+  expect([...relatedNodes(m, "s-5e05")]).toContain("s-7a07");
+  // Cleared, or a story that is not shown: no done node.
+  expect(buildGraph(p, { showCancelled: false, reveal: null }).stories.some((s) => s.done)).toBe(false);
+  expect(buildGraph(p, { showCancelled: false, reveal: "s-7a07" }).stories.some((s) => s.done)).toBe(false);
+  // Done stories only lead into the selection, not into other shown stories.
+  const other = p.stories.find((s) => s.id === "s-6f06");
+  if (!other) throw new Error("sample changed");
+  other.depends_on = ["s-7a07"];
+  expect(buildGraph(p, { showCancelled: false, reveal: "s-5e05" }).storyEdges.some((e) => e.to === "s-6f06")).toBe(false);
 });
 
 test("nodes and edges: depends_on between stories, blocked_by between tasks", () => {
@@ -131,12 +157,13 @@ test("a Feature with no stories still gets a frame; one whose stories are all hi
   expect(hideAccounts.stories.some((s) => s.id === "s-9c09")).toBe(false);
 });
 
-test("by state: Active, Ready, Blocked, Draft in that order, no Done, Cancelled only when shown", () => {
+test("by state: Active, Ready, Blocked, Draft in that order, Done only while a done story is shown, Cancelled only when shown", () => {
   const ids = (m: ReturnType<typeof buildGraph>) => groupStories(m, project, "state").map((g) => g.id);
   expect(ids(buildGraph(project, ALL))).toEqual(["active", "ready", "blocked", "draft", "cancelled"]);
   const hidden = buildGraph(project, HIDE);
   expect(ids(hidden)).not.toContain("cancelled");
   expect(ids(hidden)).not.toContain("done");
+  expect(ids(buildGraph(project, { showCancelled: false, reveal: "s-5e05" }))[0]).toBe("done");
   const active = groupStories(hidden, project, "state").find((g) => g.id === "active");
   expect(active?.stories.every((id) => ["in_progress", "in_review"].includes(project.stories.find((s) => s.id === id)?.status ?? ""))).toBe(true);
 });
