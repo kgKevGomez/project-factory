@@ -1,4 +1,4 @@
-import type { FeatureSummary, ProjectExport } from "@pf/schema";
+import type { FeatureSummary, ProjectExport, StorySummary } from "@pf/schema";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { useNow } from "../clock.ts";
 import { useData } from "../data.ts";
@@ -10,8 +10,8 @@ import {
   criticalChain,
   dueText,
   groupStories,
-  openExceptions,
   openStories,
+  openValue,
   relatedNodes,
   STATE_LABELS,
   stateTone,
@@ -23,7 +23,8 @@ import {
   type GraphTaskNode,
   type GroupMode,
 } from "../model/graph.ts";
-import { barY, fitView, headerHeight, layoutGraph, PAD, taskHasWho, type Box, type FrameLayout } from "../model/layout.ts";
+import { blockedByText, taskBlockers } from "../model/blockers.ts";
+import { barY, fitView, headerHeight, layoutGraph, PAD, taskHasState, taskHasWho, type Box, type FrameLayout } from "../model/layout.ts";
 import { effectiveTaskStatus } from "../model/time.ts";
 import { navigate, setQuery, useStoryHref } from "../router.ts";
 import { Empty, Icon, Legend, Segmented, StatusPill, StoryLink, statusLabel, TaskBar, Who } from "../ui.tsx";
@@ -42,8 +43,6 @@ const MIN_K = 0.2;
 const MAX_K = 2.5;
 const MIN_FIT = 0.6;
 const FIT_PAD = 12;
-/** The strip along the bottom of the canvas for the footer and the zoom controls. */
-const FOOT_H = 40;
 /** The floating selection card. */
 const DETAIL_W = 280;
 
@@ -104,6 +103,13 @@ function wrapTitle(text: string, max: number): string[] {
   return [first, ellipsize(words.slice(i).join(" "), max, "title")];
 }
 
+/** "Blocked by s-2b02, s-3c03", or "Blocked by s-2b02 +1" when the list does not fit `max`. */
+function blockedLabel(names: readonly string[], max: number): string {
+  const full = blockedByText(names);
+  if (textWidth(full, "xs") <= max || names.length < 2) return full;
+  return `Blocked by ${names[0]} +${names.length - 1}`;
+}
+
 function shortDriver(driver: string): string {
   return driver.split("@")[0] ?? driver;
 }
@@ -116,6 +122,7 @@ function TaskNode({
   nowMs,
   state,
   flash,
+  blockers,
   onSelect,
   onOpen,
 }: {
@@ -124,6 +131,7 @@ function TaskNode({
   nowMs: number;
   state: NodeState;
   flash: boolean;
+  blockers: string[];
   onSelect: (id: string) => void;
   onOpen: (story: string, task?: string) => void;
 }) {
@@ -132,21 +140,19 @@ function TaskNode({
   const who = taskHasWho(t) && t.assignment ? t.assignment : null;
   const overlap = t.overlaps.length > 0;
   const idW = textWidth(t.id, "id");
-  let right = box.w - 10;
-  const warn = overlap ? right - 14 : null;
-  if (warn !== null) right = warn - 6;
-  const readyW = t.ready_to_start ? textWidth("ready to start", "xs") + 12 : 0;
-  const readyX = right - readyW;
+  const hasRow = taskHasState(t);
+  const label = status === "blocked" ? blockedLabel(blockers, box.w - 24 - (overlap ? 30 : 10)) : status ? statusLabel(status) : "";
   const driverText = who ? ellipsize(shortDriver(who.driver), 64, "xs") : "";
   const agentText = who ? ellipsize(who.model ?? "agent not seen yet", box.w - 20 - textWidth(`${driverText} · `, "xs"), "agent") : "";
   const rowY = 30;
+  const warnX = box.w - 24;
+  const warnY = hasRow ? rowY - 7 : 7;
   return (
     <g
       className={`gnode task ${state}${flash ? " flash-svg" : ""}`}
       transform={`translate(${box.x},${box.y})`}
       data-testid={`graph-task-${node.story}-${t.id}`}
-      data-status={status}
-      data-ready={t.ready_to_start ? "true" : "false"}
+      data-status={status ?? "none"}
       tabIndex={0}
       onClick={(e) => {
         e.stopPropagation();
@@ -165,30 +171,25 @@ function TaskNode({
       }}
     >
       <title>
-        {`${t.id} ${t.title}: ${statusLabel(status)}${t.impacted_areas.length ? `\nImpacted areas: ${t.impacted_areas.join(", ")}` : ""}${overlap ? `\nOverlaps: ${t.overlaps.map((o) => `${o.area} with ${o.with} (${o.driver})`).join(", ")}` : ""}`}
+        {`${t.id} ${t.title}${label ? `: ${status === "blocked" ? blockedByText(blockers) : label}` : ""}${t.impacted_areas.length ? `\nImpacted areas: ${t.impacted_areas.join(", ")}` : ""}${overlap ? `\nOverlaps: ${t.overlaps.map((o) => `${o.area} with ${o.with} (${o.driver})`).join(", ")}` : ""}`}
       </title>
       <rect className="gbox" width={box.w} height={box.h} rx="6" />
       <text className="t-id" x="10" y="17">
         {t.id}
       </text>
       <text className="t-title" x={10 + idW + 6} y="17">
-        {ellipsize(t.title, box.w - 20 - idW - 6, "title")}
+        {ellipsize(t.title, box.w - 20 - idW - 6 - (!hasRow && overlap ? 18 : 0), "title")}
       </text>
-      <circle className={`st-${status} tone-fill`} cx="14" cy={rowY} r="4" />
-      <text className="t-status" x="24" y={rowY + 4}>
-        {statusLabel(status)}
-      </text>
-      {t.ready_to_start ? (
-        <g className="tone-info" transform={`translate(${readyX},${rowY - 8})`}>
-          <title>Ready to start: nothing blocks it and nobody has it</title>
-          <rect className="ready-bg" width={readyW} height="16" rx="8" />
-          <text className="ready-text" x={readyW / 2} y="12" textAnchor="middle">
-            ready to start
+      {status ? (
+        <>
+          <circle className={`st-${status} tone-fill`} cx="14" cy={rowY} r="4" />
+          <text className="t-status" x="24" y={rowY + 4}>
+            {ellipsize(label, box.w - 24 - (overlap ? 30 : 10), "xs")}
           </text>
-        </g>
+        </>
       ) : null}
-      {warn !== null ? (
-        <g className="tone-warn" transform={`translate(${warn},${rowY - 7})`}>
+      {overlap ? (
+        <g className="tone-warn" transform={`translate(${warnX},${warnY})`}>
           <title>{`Shares an impacted area with a task in progress: ${t.overlaps.map((o) => `${o.area} with ${o.with}`).join(", ")}`}</title>
           <path className="warn-mark" d="M7 1.5 13 12.5H1zM7 5.5v3M7 10.5v.1" />
         </g>
@@ -204,11 +205,18 @@ function TaskNode({
   );
 }
 
+interface Worker {
+  name: string;
+  inactive: boolean;
+}
+
 function StoryNode({
   node,
   box,
   expanded,
   blocks,
+  blockedBy,
+  workers,
   state,
   nowMs,
   flash,
@@ -222,6 +230,10 @@ function StoryNode({
   box: Box;
   expanded: boolean;
   blocks: number;
+  /** The stories a blocked story waits on. */
+  blockedBy: string[];
+  /** Who holds assignments in the story; shown while it is collapsed. */
+  workers: Worker[];
   state: NodeState;
   nowMs: number;
   flash: boolean;
@@ -242,9 +254,11 @@ function StoryNode({
   const barW = w - 24;
   const gaps = Math.max(0, segs.length - 1) * 2;
   let bx = 12;
-  const prioX = 28 + idW + 8;
   const prio = `P${s.priority}`;
-  const statusX = prioX + textWidth(prio, "idxs") + 8;
+  const statusX = 28 + idW + 8;
+  const statusMax = w - 34 - textWidth(prio, "idxs") - 8 - statusX;
+  const statusText = s.status === "blocked" && blockedBy.length > 0 ? blockedLabel(blockedBy, statusMax) : statusLabel(s.status);
+  const fullStatus = s.status === "blocked" ? blockedByText(blockedBy) : statusLabel(s.status);
   const toggle = (e: { stopPropagation(): void }) => {
     e.stopPropagation();
     onToggle(s.id);
@@ -282,11 +296,12 @@ function StoryNode({
       <text className="t-id" x="28" y="18">
         {s.id}
       </text>
-      <text className="t-prio" x={prioX} y="18">
+      <text className="t-prio" x={w - 34} y="18" textAnchor="end">
         {prio}
       </text>
       <text className="t-meta" x={statusX} y="18">
-        {statusLabel(s.status)}
+        <title>{fullStatus}</title>
+        {ellipsize(statusText, statusMax, "xs")}
       </text>
       {canExpand ? (
         <g
@@ -330,7 +345,18 @@ function StoryNode({
       </text>
       {blocks > 0 ? (
         <text className="t-blocks" x={w - 12} y={by + 21} textAnchor="end">
-          {`blocks ${blocks}`}
+          <title>{`${blocks} unfinished ${blocks === 1 ? "story waits" : "stories wait"} on this one`}</title>
+          {`${blocks} waiting on this`}
+        </text>
+      ) : null}
+      {!expanded && workers.length > 0 ? (
+        <text className="t-meta" x="12" y={by + 38}>
+          <title>{workers.map((x) => `${x.name}${x.inactive ? " (assignment inactive)" : ""}`).join(", ")}</title>
+          {workers.slice(0, 3).map((x, i) => (
+            <tspan key={x.name} className={x.inactive ? "t-danger" : "t-who"}>
+              {`${i > 0 ? ", " : ""}${x.name}${x.inactive ? " (inactive)" : ""}`}
+            </tspan>
+          ))}
         </text>
       ) : null}
       {expanded ? <g transform={`translate(${PAD},${headerHeight(titleLines.length)})`}>{children}</g> : null}
@@ -470,30 +496,32 @@ function linkLabel(id: string): { story: string; task: string | null } {
   return i === -1 ? { story: id, task: null } : { story: id.slice(0, i), task: id.slice(i + 1) };
 }
 
-/** One related node: its id as a link, then its title in muted text. */
-function RelatedList({ model, ids }: { model: GraphModel; ids: string[] }) {
-  if (ids.length === 0) return <span className="muted">Nothing</span>;
+/** One related story or task: its id as a link, then its title in muted text. */
+interface Related {
+  story: string;
+  task: string | null;
+  title: string;
+}
+
+function RelatedList({ items, empty }: { items: Related[]; empty: string }) {
+  if (items.length === 0) return <span className="muted">{empty}</span>;
   return (
     <ul className="graph-related plain">
-      {ids.map((id) => {
-        const l = linkLabel(id);
-        const node = model.stories.find((s) => s.id === l.story);
-        const title = l.task ? node?.tasks.find((t) => t.task.id === l.task)?.task.title : node?.story.title;
-        return (
-          <li key={id}>
-            <StoryLink id={l.story} task={l.task} title={id}>
-              {l.task ?? l.story}
-            </StoryLink>
-            <span className="muted truncate">{title}</span>
-          </li>
-        );
-      })}
+      {items.map((r) => (
+        <li key={`${r.story}/${r.task ?? ""}`}>
+          <StoryLink id={r.story} task={r.task} title={r.task ? `${r.story}/${r.task}` : r.story}>
+            {r.task ?? r.story}
+          </StoryLink>
+          <span className="muted truncate">{r.title}</span>
+        </li>
+      ))}
     </ul>
   );
 }
 
 function Detail({
   model,
+  stories,
   features,
   id,
   nowMs,
@@ -502,6 +530,7 @@ function Detail({
   onClear,
 }: {
   model: GraphModel;
+  stories: readonly StorySummary[];
   features: readonly FeatureSummary[];
   id: string;
   nowMs: number;
@@ -514,18 +543,33 @@ function Detail({
   const node = model.stories.find((s) => s.id === story);
   if (!node) return null;
   const t = task ? node.tasks.find((x) => x.task.id === task) : null;
-  const edges = t ? node.taskEdges : model.storyEdges;
-  const waitsOn = edges.filter((e) => e.to === id).map((e) => e.from);
-  const blocks = edges.filter((e) => e.from === id).map((e) => e.to);
   const status = t ? effectiveTaskStatus(t.task, nowMs) : node.story.status;
   const title = t ? t.task.title : node.story.title;
   const total = t ? 0 : blocksCount(model, id);
   const feature = features.find((f) => f.id === node.story.feature);
+  const taskItem = (tid: string): Related => ({ story, task: tid, title: node.story.tasks.find((x) => x.id === tid)?.title ?? "" });
+  const storyItem = (sid: string): Related => ({ story: sid, task: null, title: stories.find((x) => x.id === sid)?.title ?? "" });
+  let waitsOn: Related[];
+  let doneOn: Related[];
+  let waiting: Related[];
+  if (t) {
+    const deps = t.task.blocked_by.map((d) => node.story.tasks.find((x) => x.id === d)).filter((x): x is NonNullable<typeof x> => x !== undefined);
+    const closed = (x: { status: string }) => x.status === "done" || x.status === "dropped";
+    const open = deps.filter((x) => !closed(x)).map((x) => x.id);
+    waitsOn = (open.length > 0 ? open : taskBlockers(node.story.tasks, node.story.blocked_by_stories, t.task).filter((x) => !deps.some((d) => d.id === x))).map((x) => (open.length > 0 ? taskItem(x) : storyItem(x)));
+    doneOn = deps.filter(closed).map((x) => taskItem(x.id));
+    waiting = node.story.tasks.filter((x) => x.blocked_by.includes(t.task.id)).map((x) => taskItem(x.id));
+  } else {
+    const deps = node.story.depends_on.map((d) => stories.find((x) => x.id === d)).filter((x): x is StorySummary => x !== undefined);
+    waitsOn = deps.filter((x) => x.status !== "done").map((x) => storyItem(x.id));
+    doneOn = deps.filter((x) => x.status === "done").map((x) => storyItem(x.id));
+    waiting = model.storyEdges.filter((e) => e.from === id).map((e) => storyItem(e.to));
+  }
   return (
     <aside ref={cardRef} className={`graph-detail${left ? " left" : ""}`} data-testid="graph-detail" aria-label="Selection">
       <div className="row between">
         <div className="row">
-          <StatusPill status={status} />
+          {status ? <StatusPill status={status} /> : null}
           <span className="id">{task ? `${story}/${task}` : story}</span>
         </div>
         <button type="button" className="icon-btn" aria-label="Clear the selection" onClick={onClear}>
@@ -550,13 +594,19 @@ function Detail({
         <span className="text-2">{feature ? feature.title : "No Feature"}</span>
       </div>
       <div className="col gap-1">
-        <span className="label">Waits on</span>
-        <RelatedList model={model} ids={waitsOn} />
+        <span className="label">Blocked by</span>
+        <RelatedList items={waitsOn} empty="Nothing" />
       </div>
+      {doneOn.length > 0 ? (
+        <div className="col gap-1 graph-done-deps">
+          <span className="label">Depends on, done</span>
+          <RelatedList items={doneOn} empty="Nothing" />
+        </div>
+      ) : null}
       <div className="col gap-1">
-        <span className="label">Blocks</span>
-        <RelatedList model={model} ids={blocks} />
-        {total > blocks.length ? <span className="xs muted">{`${total} unfinished stories wait on this one in total`}</span> : null}
+        <span className="label">Waiting on this</span>
+        <RelatedList items={waiting} empty="Nothing" />
+        {total > waiting.length ? <span className="xs muted">{`${total} unfinished stories wait on this one in total`}</span> : null}
       </div>
       <div>
         <StoryLink id={story} task={task} className="btn small-btn" testId="graph-open">
@@ -567,17 +617,80 @@ function Detail({
   );
 }
 
+// ---- done work ----
+
+const STRIP_ROWS = 2;
+
+/** Width an item of the strip takes, to know how many fit in two rows. */
+function stripItemWidth(s: StorySummary, feature: string | undefined): number {
+  return 14 + 6 + textWidth(s.id, "idxs") + 6 + Math.min(textWidth(s.title, "sm"), 200) + (feature ? 8 + Math.min(textWidth(feature, "xs"), 120) : 0) + 16;
+}
+
+/** Done stories leave the graph: one compact link each, two rows, then "+N more". */
+function DoneStrip({ stories, features, width }: { stories: StorySummary[]; features: readonly FeatureSummary[]; width: number }) {
+  const [all, setAll] = useState(false);
+  const title = (s: StorySummary) => features.find((f) => f.id === s.feature)?.title;
+  const room = Math.max(0, width - 24 - 80);
+  let shown = stories.length;
+  if (!all) {
+    let row = 0;
+    let used = 0;
+    shown = 0;
+    for (const s of stories) {
+      const w = stripItemWidth(s, title(s)) + 8;
+      if (used + w > room && used > 0) {
+        row++;
+        used = 0;
+      }
+      if (row >= STRIP_ROWS) break;
+      used += w;
+      shown++;
+    }
+    // Keep the row for the button.
+    if (shown < stories.length && shown === 0) shown = 1;
+  }
+  const more = stories.length - shown;
+  return (
+    <div className="graph-done" data-testid="graph-done-strip">
+      <span className="graph-done-label">
+        Done <span className="muted num">{stories.length}</span>
+      </span>
+      <div className="graph-done-items">
+        {stories.slice(0, shown).map((s) => (
+          <StoryLink key={s.id} id={s.id} className="graph-done-item" testId={`graph-done-${s.id}`} title={`${s.id} ${s.title}`}>
+            <span className="tone-ok tone-text">
+              <Icon name="check" size={14} />
+            </span>
+            <span className="id">{s.id}</span>
+            <span className="graph-done-title truncate">{s.title}</span>
+            {title(s) ? <span className="muted truncate graph-done-feature">{title(s)}</span> : null}
+          </StoryLink>
+        ))}
+        {more > 0 ? (
+          <button type="button" className="btn graph-done-more" data-testid="graph-done-more" onClick={() => setAll(true)}>
+            {`+${more} more`}
+          </button>
+        ) : null}
+        {all && stories.length > 0 ? (
+          <button type="button" className="btn graph-done-more" data-testid="graph-done-less" onClick={() => setAll(false)}>
+            Show fewer
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 // ---- the view ----
 
 export function Graph({ project, query }: { project: ProjectExport; query: Record<string, string> }) {
   const nowMs = useNow();
   const { flash } = useData();
   const hrefOf = useStoryHref();
-  const showDone = query.done !== "0";
   const showCancelled = query.cancelled === "1";
   const mode: GroupMode = query.group === "feature" || query.group === "state" ? query.group : project.features.length > 0 ? "feature" : "state";
-  const model = useMemo(() => buildGraph(project, { showDone, showCancelled }), [project, showDone, showCancelled]);
-  const open = useMemo(() => openStories(model, query.open, query.closed), [model, query.open, query.closed]);
+  const model = useMemo(() => buildGraph(project, { showCancelled }), [project, showCancelled]);
+  const open = useMemo(() => openStories(model, query.open), [model, query.open]);
   const expandable = useMemo(() => model.stories.filter((s) => s.tasks.length > 0).map((s) => s.id), [model]);
   const groups = useMemo(() => groupStories(model, project, mode), [model, project, mode]);
 
@@ -602,8 +715,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  // The footer along the bottom edge of the canvas keeps its own strip.
-  const canvasArea = { w: size.w, h: size.h - FOOT_H };
+  const canvasArea = size;
   const [fontTick, setFontTick] = useState(0);
   const detailRef = useRef<HTMLElement>(null);
   const [detailH, setDetailH] = useState(320);
@@ -628,6 +740,19 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
     return (id: string, width: number) => wrapTitle(m.get(id) ?? "", width - 24);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, fontTick]);
+  // Who holds an assignment in a story, for its collapsed box.
+  const workersOf = (id: string): Worker[] => {
+    const node = model.stories.find((x) => x.id === id);
+    const out = new Map<string, Worker>();
+    for (const t of node?.tasks ?? []) {
+      if (!taskHasWho(t.task) || !t.task.assignment) continue;
+      const name = shortDriver(t.task.assignment.driver);
+      const inactive = effectiveTaskStatus(t.task, nowMs) === "inactive";
+      const known = out.get(name);
+      out.set(name, { name, inactive: inactive && (known?.inactive ?? true) });
+    }
+    return [...out.values()];
+  };
   const heads = useMemo(
     () => new Map(groups.map((g) => [g.id, frameHead(g, nowMs)])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -642,7 +767,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
           return { id: g.id, stories: g.stories, headH: mode === "feature" ? HEAD_FEATURE : HEAD_STATE, minW: mode === "feature" ? (h?.minW ?? 0) : 0 };
         }),
         open,
-        (id, width) => titles(id, width).length,
+        (id, width) => ({ lines: titles(id, width).length, who: !open.has(id) && workersOf(id).length > 0 }),
         canvasArea,
         mode === "feature" ? "columns" : "rows",
         mode === "feature",
@@ -734,7 +859,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
     setQuery({ sel: query.sel === id || (selected === id && !query.sel?.startsWith("group:")) ? null : id });
   };
   const openStory = (story: string, task?: string) => navigate(hrefOf(story, task ?? null));
-  const writeOpen = (want: ReadonlySet<string>) => setQuery(openExceptions(model, want));
+  const writeOpen = (want: ReadonlySet<string>) => setQuery({ open: openValue(want) });
   const toggle = (id: string) => {
     const next = new Set(open);
     if (next.has(id)) next.delete(id);
@@ -835,10 +960,6 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
             Expand all
           </button>
         </div>
-        <label className="graph-toggle">
-          <input type="checkbox" checked={!showDone} onChange={(e) => setQuery({ done: e.target.checked ? "0" : null })} />
-          Hide done stories
-        </label>
         {model.cancelled > 0 ? (
           <label className="graph-toggle">
             <input type="checkbox" checked={showCancelled} onChange={(e) => setQuery({ cancelled: e.target.checked ? "1" : null })} />
@@ -846,6 +967,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
           </label>
         ) : null}
       </div>
+      <div className="graph-card">
       <div className="graph-canvas-wrap" ref={wrapRef}>
         <svg
           ref={svgRef}
@@ -863,7 +985,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
               </marker>
             ))}
           </defs>
-          <g className={`graph-view${animating ? " animating" : ""}`} style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.k})` }}>
+          <g data-testid="graph-view" className={`graph-view${animating ? " animating" : ""}`} style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.k})` }}>
             {layout.edges.map((e) => {
               const st = edgeState(e.edge.from, e.edge.to);
               const crit = chainKeys.has(`${e.edge.from}>${e.edge.to}`);
@@ -905,6 +1027,8 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
                   box={l.box}
                   expanded={isOpen}
                   blocks={blocksCount(model, s.id)}
+                  blockedBy={s.story.blocked_by_stories}
+                  workers={workersOf(s.id)}
                   state={stateOf(s.id)}
                   nowMs={nowMs}
                   flash={flash.project.stories.has(s.id)}
@@ -923,7 +1047,7 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
                         const b = l.tasks?.boxes.get(t.id);
                         if (!b) return null;
                         return (
-                          <TaskNode key={t.id} node={t} box={b} nowMs={nowMs} state={taskState(s.id, t.id)} flash={taskFlash.has(t.id)} onSelect={select} onOpen={openStory} />
+                          <TaskNode key={t.id} node={t} box={b} nowMs={nowMs} state={taskState(s.id, t.id)} flash={taskFlash.has(t.id)} blockers={taskBlockers(s.story.tasks, s.story.blocked_by_stories, t.task)} onSelect={select} onOpen={openStory} />
                         );
                       })}
                     </>
@@ -938,20 +1062,6 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
             <Empty>There are no stories to draw yet. Stories appear here as the team adds them with `pf`.</Empty>
           </div>
         ) : null}
-        <div className="graph-foot">
-          <span className="graph-hint">Click to highlight, double-click to open, drag to pan, scroll to zoom.</span>
-          <span className="graph-key">
-            <Legend items={(["draft", "ready", "blocked", "in_progress", "in_review", "done"] as const).map((st) => ({ label: statusLabel(st), tone: `st-${st}` }))} />
-            {chain.length > 0 ? (
-              <span className="graph-chain-key">
-                <svg aria-hidden="true">
-                  <line x1="2" y1="2" x2="14" y2="2" />
-                </svg>
-                Longest chain of unfinished work
-              </span>
-            ) : null}
-          </span>
-        </div>
         <div className="graph-controls">
           <button type="button" className="icon-btn" aria-label="Zoom out" onClick={() => zoom(1 / 1.25)}>
             −
@@ -963,7 +1073,30 @@ export function Graph({ project, query }: { project: ProjectExport; query: Recor
             Fit
           </button>
         </div>
-        {selected ? <Detail model={model} features={project.features} id={selected} nowMs={nowMs} left={detailLeft} cardRef={detailRef} onClear={() => setQuery({ sel: null })} /> : null}
+        {selected ? <Detail model={model} stories={project.stories} features={project.features} id={selected} nowMs={nowMs} left={detailLeft} cardRef={detailRef} onClear={() => setQuery({ sel: null })} /> : null}
+      </div>
+      {model.done.length > 0 ? <DoneStrip stories={model.done} features={project.features} width={size.w} /> : null}
+        <div className="graph-foot">
+          <span className="graph-hint">Click to highlight, double-click to open, drag to pan, scroll to zoom.</span>
+          <span className="graph-key">
+            <Legend items={(["draft", "ready", "blocked", "in_progress", "in_review", "done"] as const).map((st) => ({ label: statusLabel(st), tone: `st-${st}` }))} />
+            <span className="graph-chain-key">
+              <svg aria-hidden="true" className="graph-arrow-key">
+                <line x1="2" y1="6" x2="22" y2="6" />
+                <path d="M20,2 L26,6 L20,10 z" />
+              </svg>
+              A → B: B waits on A
+            </span>
+            {chain.length > 0 ? (
+              <span className="graph-chain-key">
+                <svg aria-hidden="true">
+                  <line x1="2" y1="2" x2="14" y2="2" />
+                </svg>
+                Longest chain of unfinished work
+              </span>
+            ) : null}
+          </span>
+        </div>
       </div>
     </div>
   );

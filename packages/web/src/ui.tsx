@@ -1,13 +1,13 @@
-import type { ExportAssignment, PrState, SessionOutcome, StoryStatus, StorySummary, TaskStatus, TaskSummary } from "@pf/schema";
+import type { ExportAssignment, PrState, SessionOutcome, StoryStatus, StorySummary, TaskSummary } from "@pf/schema";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Icon } from "./icons.tsx";
-import { assignmentPhase, countdownText, effectiveTaskStatus, formatDuration, formatTokens, parseTime } from "./model/time.ts";
+import { assignmentPhase, countdownText, effectiveTaskStatus, formatDuration, formatTokens, parseTime, type TaskState } from "./model/time.ts";
 import { usePrefs } from "./prefs.ts";
 import { useStoryHref } from "./router.ts";
 
 export { Icon } from "./icons.tsx";
 
-export type AnyStatus = StoryStatus | TaskStatus;
+export type AnyStatus = StoryStatus | TaskState;
 
 /** A class that sets `--tone`: `st-<status>`, `tone-<meaning>`, `ac-<state>` or `s-<n>` (chart series). */
 export type ToneClass = string;
@@ -20,7 +20,7 @@ const LABELS: Record<AnyStatus, string> = {
   in_review: "In review",
   done: "Done",
   cancelled: "Cancelled",
-  open: "Open",
+  ready_to_start: "Ready to start",
   assigned: "Assigned",
   inactive: "Inactive",
   dropped: "Dropped",
@@ -36,7 +36,9 @@ export function flashClass(on: boolean | undefined): string {
 
 // ---- status and tags ----
 
-export function StatusPill({ status, testId }: { status: AnyStatus; testId?: string }) {
+/** Nothing is rendered for a task that has no state to show (`null`, see `effectiveTaskStatus`). */
+export function StatusPill({ status, testId }: { status: AnyStatus | null; testId?: string }) {
+  if (status === null) return null;
   return (
     <span className={`pill st-${status}`} data-testid={testId}>
       {statusLabel(status)}
@@ -44,7 +46,8 @@ export function StatusPill({ status, testId }: { status: AnyStatus; testId?: str
   );
 }
 
-export function StatusDot({ status }: { status: AnyStatus }) {
+export function StatusDot({ status }: { status: AnyStatus | null }) {
+  if (status === null) return null;
   return <i className={`dot st-${status}`} title={statusLabel(status)} />;
 }
 
@@ -196,16 +199,18 @@ export function SegBar({ parts, thin, label }: { parts: readonly BarPart[]; thin
   );
 }
 
-const TASK_ORDER: readonly TaskStatus[] = ["done", "in_review", "assigned", "inactive", "open", "blocked", "dropped"];
+const TASK_ORDER: readonly TaskState[] = ["done", "in_review", "assigned", "inactive", "ready_to_start", "blocked", "dropped"];
 
-/** The tasks of a story as one bar, by status, finished work first. */
+/** The tasks of a story as one bar, by state, finished work first. Tasks with no state yet come last, in a neutral colour. */
 export function TaskBar({ tasks, nowMs, thin }: { tasks: readonly TaskSummary[]; nowMs: number; thin?: boolean }) {
-  const counts = new Map<TaskStatus, number>();
+  const counts = new Map<TaskState | null, number>();
   for (const t of tasks) {
     const s = effectiveTaskStatus(t, nowMs);
     counts.set(s, (counts.get(s) ?? 0) + 1);
   }
-  const parts = TASK_ORDER.map((s) => ({ key: s, value: counts.get(s) ?? 0, tone: `st-${s}`, title: `${counts.get(s) ?? 0} ${statusLabel(s).toLowerCase()}` }));
+  const parts: BarPart[] = TASK_ORDER.map((s) => ({ key: s, value: counts.get(s) ?? 0, tone: `st-${s}`, title: `${counts.get(s) ?? 0} ${statusLabel(s).toLowerCase()}` }));
+  const waiting = counts.get(null) ?? 0;
+  parts.push({ key: "none", value: waiting, tone: "st-draft", title: `${waiting} not started, the story is not ready` });
   return <SegBar parts={parts} thin={thin} label={tasks.length === 0 ? "No tasks" : undefined} />;
 }
 

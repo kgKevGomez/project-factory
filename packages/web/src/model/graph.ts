@@ -1,5 +1,5 @@
-import type { FeatureSummary, ProjectExport, StorySummary, StoryStatus, TaskStatus, TaskSummary } from "@pf/schema";
-import { effectiveTaskStatus } from "./time.ts";
+import type { FeatureSummary, ProjectExport, StorySummary, StoryStatus, TaskSummary } from "@pf/schema";
+import { effectiveTaskStatus, type TaskState } from "./time.ts";
 
 export interface Edge {
   from: string;
@@ -28,8 +28,8 @@ export interface GraphModel {
   /** Node IDs: a story ID, or `<story>/<task>`. */
   upstream(id: string): Set<string>;
   downstream(id: string): Set<string>;
-  /** Done stories left out because nothing unfinished waits on them. */
-  hiddenDone: number;
+  /** Done stories: not on the canvas, listed in the strip under it. */
+  done: StorySummary[];
   /** Cancelled stories in the project, shown or not. */
   cancelled: number;
 }
@@ -39,22 +39,12 @@ export function taskNodeId(story: string, task: string): string {
 }
 
 export interface GraphOptions {
-  /** Done stories that nothing unfinished waits on stay on the canvas. */
-  showDone: boolean;
   showCancelled: boolean;
 }
 
-/** Cancelled stories only with `showCancelled`; done stories nothing unfinished waits on leave unless `showDone`. */
+/** The stories on the canvas: not done (those go to the strip) and not cancelled unless `showCancelled`. */
 export function visibleStories(stories: StorySummary[], opts: GraphOptions): StorySummary[] {
-  const waiting = new Set<string>();
-  for (const s of stories) {
-    if (s.status === "done" || s.status === "cancelled") continue;
-    for (const d of s.depends_on) waiting.add(d);
-  }
-  return stories.filter((s) => {
-    if (s.status === "cancelled") return opts.showCancelled;
-    return !(s.status === "done" && !opts.showDone && !waiting.has(s.id));
-  });
+  return stories.filter((s) => (s.status === "cancelled" ? opts.showCancelled : s.status !== "done"));
 }
 
 function closure(start: string, next: Map<string, string[]>): Set<string> {
@@ -107,7 +97,7 @@ export function buildGraph(project: Pick<ProjectExport, "stories">, opts: GraphO
     storyEdges,
     upstream: (id) => reach(id, waitsOn),
     downstream: (id) => reach(id, waitedBy),
-    hiddenDone: project.stories.filter((s) => s.status === "done").length - shown.filter((s) => s.status === "done").length,
+    done: project.stories.filter((s) => s.status === "done"),
     cancelled: project.stories.filter((s) => s.status === "cancelled").length,
   };
 }
@@ -180,17 +170,18 @@ export function chainEdgeKeys(chain: readonly string[]): Set<string> {
 }
 
 export interface TaskSegment {
-  status: TaskStatus;
+  /** `draft` stands for tasks with no state worth showing (their story is a draft). */
+  status: TaskState | "draft";
   count: number;
 }
 
-const TASK_ORDER: readonly TaskStatus[] = ["done", "in_review", "assigned", "inactive", "open", "blocked", "dropped"];
+const TASK_ORDER: readonly TaskSegment["status"][] = ["done", "in_review", "assigned", "inactive", "ready_to_start", "blocked", "dropped", "draft"];
 
-/** Task counts by effective status, in the order the task bar draws them. Statuses with no task are left out. */
+/** Task counts by effective state, in the order the task bar draws them. States with no task are left out. */
 export function taskSegments(tasks: readonly TaskSummary[], nowMs: number): TaskSegment[] {
-  const counts = new Map<TaskStatus, number>();
+  const counts = new Map<TaskSegment["status"], number>();
   for (const t of tasks) {
-    const s = effectiveTaskStatus(t, nowMs);
+    const s = effectiveTaskStatus(t, nowMs) ?? "draft";
     counts.set(s, (counts.get(s) ?? 0) + 1);
   }
   return TASK_ORDER.flatMap((status) => {
@@ -206,43 +197,22 @@ export function closedTasks(tasks: readonly TaskSummary[]): number {
 
 // ---- collapsed and expanded stories ----
 
-/** Stories that have tasks start expanded unless they are done. */
-function startsOpen(s: Pick<StorySummary, "status" | "tasks">): boolean {
-  return s.tasks.length > 0 && s.status !== "done";
+/** Every story starts collapsed; the query holds the ones opened. Stories with no tasks never open. */
+export function openStories(model: GraphModel, openRaw: string | undefined): Set<string> {
+  const asked = new Set((openRaw ?? "").split(",").filter(Boolean));
+  return new Set(model.stories.filter((s) => s.tasks.length > 0 && asked.has(s.id)).map((s) => s.id));
 }
 
-const list = (raw: string | undefined): Set<string> => new Set((raw ?? "").split(",").filter(Boolean));
-
-/** The stories shown expanded: the default for each story, changed by the `open` and `closed` exceptions. Stories with no tasks are never expanded. */
-export function openStories(model: GraphModel, openRaw: string | undefined, closedRaw: string | undefined): Set<string> {
-  const open = list(openRaw);
-  const closed = list(closedRaw);
-  const out = new Set<string>();
-  for (const { id, story } of model.stories) {
-    if (story.tasks.length === 0) continue;
-    if (startsOpen(story) ? !closed.has(id) : open.has(id)) out.add(id);
-  }
-  return out;
-}
-
-/** The `open` and `closed` query values (the exceptions to the default) that give exactly the stories in `want` expanded. */
-export function openExceptions(model: GraphModel, want: ReadonlySet<string>): { open: string | null; closed: string | null } {
-  const open: string[] = [];
-  const closed: string[] = [];
-  for (const { id, story } of model.stories) {
-    if (story.tasks.length === 0) continue;
-    const isOpen = want.has(id);
-    if (isOpen && !startsOpen(story)) open.push(id);
-    if (!isOpen && startsOpen(story)) closed.push(id);
-  }
-  return { open: open.join(",") || null, closed: closed.join(",") || null };
+/** The `open` query value for the stories in `want`. */
+export function openValue(want: Iterable<string>): string | null {
+  return [...want].join(",") || null;
 }
 
 // ---- groups: frames on the canvas ----
 
 export type GroupMode = "feature" | "state";
 export type FeatureState = "done" | "active" | "blocked" | "ready" | "draft" | "empty";
-export type StateKey = "done" | "active" | "ready" | "blocked" | "draft" | "cancelled";
+export type StateKey = "active" | "ready" | "blocked" | "draft" | "cancelled";
 
 /**
  * A Feature's state, from its stories: done when every story that is not cancelled is done; active when any is in
@@ -277,7 +247,8 @@ export function stateTone(state: FeatureState | StateKey): string {
   return `st-${state}`;
 }
 
-export function storyStateKey(status: StoryStatus): StateKey {
+export function storyStateKey(status: StoryStatus): StateKey | null {
+  if (status === "done") return null;
   return status === "in_progress" || status === "in_review" ? "active" : status;
 }
 
@@ -307,13 +278,13 @@ function segmentsOf(stories: readonly Pick<StorySummary, "status">[]): GraphGrou
   });
 }
 
-const STATE_ORDER: readonly StateKey[] = ["done", "active", "ready", "blocked", "draft", "cancelled"];
-const STATE_TITLES: Record<StateKey, string> = { done: "Done", active: "Active", ready: "Ready to start", blocked: "Blocked", draft: "Draft", cancelled: "Cancelled" };
+const STATE_ORDER: readonly StateKey[] = ["active", "ready", "blocked", "draft", "cancelled"];
+const STATE_TITLES: Record<StateKey, string> = { active: "Active", ready: "Ready to start", blocked: "Blocked", draft: "Draft", cancelled: "Cancelled" };
 
 /**
  * The frames of the canvas. By Feature: one per Feature that has no stories at all or at least one shown, in the order
- * of `features`, then "No Feature" when a shown story has none. By state: Done, Active, Ready to start, Blocked,
- * Draft, Cancelled, leaving out the empty ones.
+ * of `features`, then "No Feature" when a shown story has none. By state: Active, Ready to start, Blocked, Draft,
+ * Cancelled, leaving out the empty ones (done stories are not on the canvas).
  */
 export function groupStories(model: GraphModel, project: Pick<ProjectExport, "stories" | "features">, mode: GroupMode): GraphGroup[] {
   const shown = model.stories.map((n) => n.story);

@@ -25,7 +25,6 @@
   /* status colours, one per status, the same in every view; all readable as text on --surface */
   --c-draft: #6e6e7a;
   --c-ready: #2458e6;
-  --c-open: #2458e6;
   --c-blocked: #b25a06;
   --c-in_progress: #0b7a70;
   --c-assigned: #0b7a70;
@@ -114,7 +113,6 @@
 
   --c-draft: #8c8c99;
   --c-ready: #6f9bff;
-  --c-open: #6f9bff;
   --c-blocked: #f0a840;
   --c-in_progress: #2fcbb8;
   --c-assigned: #2fcbb8;

@@ -487,7 +487,10 @@ function StoryTable({ stories, project, query, nowMs }: { stories: StorySummary[
                     </div>
                   </div>
                 </td>
-                <td><StatusPill status={s.status} /></td>
+                <td>
+                  <StatusPill status={s.status} />
+                  {s.blocked_by_stories.length > 0 ? <div className="blocked-by xs">by {s.blocked_by_stories.join(", ")}</div> : null}
+                </td>
                 <td><Priority value={s.priority} /></td>
                 <td>
                   <div className="row tasks-cell">

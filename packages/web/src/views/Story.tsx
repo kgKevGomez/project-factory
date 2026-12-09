@@ -2,13 +2,14 @@ import type { Evidence, ExportSession, FeatureSummary, ProjectExport, StoryExpor
 import { Fragment, useState, type ReactNode } from "react";
 import { useNow } from "../clock.ts";
 import { useData, useStory } from "../data.ts";
+import { taskBlockers } from "../model/blockers.ts";
 import { commitUrl, isUrl } from "../model/links.ts";
 import { FRICTION_KINDS, frictionTotal } from "../model/friction.ts";
 import { checkDetail, newest, splitEvidence } from "../model/story.ts";
 import { agoShort, effectiveTaskStatus, formatClock, formatSeconds, formatTokens, isInactiveAt, type StoryTask } from "../model/time.ts";
 import { formatRoute } from "../model/route.ts";
 import { setQuery, useStoryHref } from "../router.ts";
-import { Agent, Callout, Chips, Countdown, CopyCommand, Driver, Empty, Icon, Markdown, OutcomePill, Pill, Priority, PrList, Section, StatusDot, StatusPill, StoryLink, StoryId, Tabs, Tokens, Who, flashClass, type TabItem } from "../ui.tsx";
+import { Agent, Callout, Chips, Countdown, CopyCommand, Driver, Empty, Icon, Markdown, OutcomePill, Pill, Priority, PrList, Section, StatusDot, StatusPill, StoryLink, StoryId, Tabs, Tokens, Who, flashClass, statusLabel, type TabItem } from "../ui.tsx";
 import "./story.css";
 
 type TabId = "acceptance" | "tasks" | "sessions" | "timeline" | "text" | "discovery";
@@ -41,20 +42,18 @@ function Header({ summary, feature, story, flashed }: { summary: StorySummary; f
     if (story.signoff) people.push(<span key="so">Signed off {formatClock(story.signoff.at).slice(0, 10)} ({story.signoff.by})</span>);
     if (story.cancelled) people.push(<span key="ca">Cancelled {formatClock(story.cancelled.at).slice(0, 10)} ({story.cancelled.by})</span>);
   }
-  if (summary.depends_on.length > 0) {
-    people.push(
-      <span key="deps">
-        Depends on{" "}
-        {summary.depends_on.map((d, i) => (
-          <Fragment key={d}>
-            {i > 0 ? ", " : null}
-            <StoryLink id={d} className="mono">{d}</StoryLink>
-            {blocking.has(d) ? <span className="sv-blocked" title="Not done yet, so it blocks this story">blocked</span> : null}
-          </Fragment>
-        ))}
-      </span>,
-    );
-  }
+  // "Blocked by" names the dependencies that are not done yet; "depends on" is kept for the ones already met.
+  const links = (ids: readonly string[]) =>
+    ids.map((d, i) => (
+      <Fragment key={d}>
+        {i > 0 ? ", " : null}
+        <StoryLink id={d} className="mono">{d}</StoryLink>
+      </Fragment>
+    ));
+  const unmet = summary.depends_on.filter((d) => blocking.has(d));
+  const met = summary.depends_on.filter((d) => !blocking.has(d));
+  if (unmet.length > 0) people.push(<span key="blocked" className="sv-blocked-by">Blocked by {links(unmet)}</span>);
+  if (met.length > 0) people.push(<span key="deps">Depends on {links(met)}, done</span>);
   return (
     <header className={`sv-head${flashClass(flashed)}`}>
       <h1>{summary.title}</h1>
@@ -309,7 +308,8 @@ function AcceptanceTab({ story, nowMs, flashed }: { story: StoryExport; nowMs: n
 }
 
 function effectiveStatusText(t: StoryTask, nowMs: number): string {
-  return effectiveTaskStatus(t.summary, nowMs).replace("_", " ");
+  const status = effectiveTaskStatus(t.summary, nowMs);
+  return status === null ? "" : statusLabel(status).toLowerCase();
 }
 
 // ---- tasks ----
@@ -338,7 +338,7 @@ function TasksTab({ story, selected, nowMs, flashed }: { story: StoryExport; sel
             <tr>
               <th>Task</th>
               <th>Status</th>
-              <th>Covers / blocked by</th>
+              <th>Covers / depends on</th>
               <th>Assignment</th>
               <th>Impacted areas</th>
               <th>Pull requests</th>
@@ -363,13 +363,17 @@ function TasksTab({ story, selected, nowMs, flashed }: { story: StoryExport; sel
                   <td>
                     <span className="col gap-1">
                       <span><StatusPill status={status} /></span>
-                      {s.ready_to_start ? <span className="sv-ready-mark xs">ready to start</span> : null}
+                      {status === "blocked" ? (
+                        <span className="muted xs">
+                          by <span className="mono">{taskBlockers(story.tasks.map((x) => x.summary), story.blocked_by_stories, s).join(", ")}</span>
+                        </span>
+                      ) : null}
                     </span>
                   </td>
                   <td>
                     <span className="col gap-1">
                       {s.covers.length ? <span className="id sv-ids">{s.covers.join(", ")}</span> : null}
-                      {s.blocked_by.length ? <span className="muted xs">blocked by <span className="mono">{s.blocked_by.join(", ")}</span></span> : null}
+                      {s.blocked_by.length ? <span className="muted xs">depends on <span className="mono">{s.blocked_by.join(", ")}</span></span> : null}
                     </span>
                   </td>
                   <td>

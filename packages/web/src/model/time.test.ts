@@ -5,9 +5,10 @@ import { EXPIRY_GRACE_MS, assignmentPhase, countdownText, effectiveTaskStatus, f
 const EXPIRES = "2026-12-09T12:00:00Z";
 const T = Date.parse(EXPIRES);
 
-function task(status: TaskSummary["status"], expires: string | null): Pick<TaskSummary, "status" | "assignment"> {
+function task(status: TaskSummary["status"], expires: string | null, readyToStart = false): Pick<TaskSummary, "status" | "assignment" | "ready_to_start"> {
   return {
     status,
+    ready_to_start: readyToStart,
     assignment: expires
       ? { story: "s-1111", task: "t1", planning: false, driver: "a@x", host: "h", model: null, assigned_at: "2026-12-09T10:00:00Z", expires_at: expires, inactive: false, took_over_from: null, accepted_overlaps: [] }
       : null,
@@ -29,6 +30,11 @@ test("an assigned task shows as inactive once the browser clock passes the grace
   expect(effectiveTaskStatus(task("assigned", EXPIRES), T + EXPIRY_GRACE_MS + 1)).toBe("inactive");
   expect(effectiveTaskStatus(task("done", EXPIRES), T + EXPIRY_GRACE_MS + 1)).toBe("done");
   expect(effectiveTaskStatus(task("blocked", null), T + 10 * EXPIRY_GRACE_MS)).toBe("blocked");
+});
+
+test("an open task is ready to start, or has no state while its story cannot be worked on", () => {
+  expect(effectiveTaskStatus(task("open", null, true), T)).toBe("ready_to_start");
+  expect(effectiveTaskStatus(task("open", null, false), T)).toBeNull();
 });
 
 test("countdown text follows the clock through live, expiring and inactive", () => {

@@ -5,7 +5,7 @@
 .sv-head { display: flex; flex-direction: column; gap: var(--sp-2); border-radius: var(--r-md); }
 .sv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; }
 .sv-people { gap: var(--sp-1) var(--sp-2); }
-.sv-blocked { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--c-blocked); background: color-mix(in srgb, var(--c-blocked) 12%, transparent); border-radius: var(--r-full); padding: 0 var(--sp-2); }
+.sv-blocked-by { color: var(--c-blocked); font-weight: var(--fw-medium); }
 
 .sv-questions { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
 
@@ -51,7 +51,6 @@
 .sv-task-link { color: var(--text); font-weight: var(--fw-medium); }
 .sv-task-link .id { color: var(--muted); font-weight: var(--fw-regular); }
 .sv-task-link:hover .id { color: var(--link); }
-.sv-ready-mark { color: var(--c-open); font-weight: var(--fw-medium); }
 .sv-warn { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--warn); }
 
 /* evidence */

@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { buildSample } from "../sample/index.ts";
-import { buildGraph, groupStories, openStories } from "./graph.ts";
+import { buildGraph, groupStories } from "./graph.ts";
 import { fitView, layoutGraph, packBoxes, route, type Box, type FrameSpec } from "./layout.ts";
 
 const { project } = buildSample(new Date("2026-12-09T12:00:00Z"));
-const model = buildGraph(project, { showDone: true, showCancelled: false });
+const model = buildGraph(project, { showCancelled: false });
 const specs = (mode: "feature" | "state"): FrameSpec[] =>
   groupStories(model, project, mode).map((g) => ({ id: g.id, stories: g.stories, headH: 48, minW: 0 }));
 const apart = (a: Box, b: Box) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
@@ -27,9 +27,9 @@ test("packBoxes ranks dependencies left to right and puts the unlinked in a grid
 
 for (const mode of ["feature", "state"] as const) {
   test(`every story is laid out inside its frame and nothing overlaps (${mode})`, () => {
-    const open = openStories(model, undefined, undefined);
+    const open = new Set(model.stories.filter((s) => s.tasks.length > 0).map((s) => s.id));
     const frames = specs(mode);
-    const l = layoutGraph(model, frames, open, () => 2, { w: 1000, h: 700 }, mode === "feature" ? "columns" : "rows");
+    const l = layoutGraph(model, frames, open, () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, mode === "feature" ? "columns" : "rows");
     expect(l.frames.length).toBe(frames.length);
     expect(l.stories.size).toBe(model.stories.length);
     for (const f of frames) {
@@ -52,8 +52,8 @@ for (const mode of ["feature", "state"] as const) {
 
 test("an expanded story grows to hold its tasks, inside its box", () => {
   const frames = specs("feature");
-  const closed = layoutGraph(model, frames, new Set(), () => 2, { w: 1000, h: 700 }, "rows");
-  const open = layoutGraph(model, frames, new Set(["s-5e05"]), () => 2, { w: 1000, h: 700 }, "rows");
+  const closed = layoutGraph(model, frames, new Set(), () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, "rows");
+  const open = layoutGraph(model, frames, new Set(["s-5e05"]), () => ({ lines: 2, who: false }), { w: 1000, h: 700 }, "rows");
   const sl = open.stories.get("s-5e05");
   if (!sl?.tasks) throw new Error("not expanded");
   expect(sl.box.h).toBeGreaterThan(closed.stories.get("s-5e05")?.box.h ?? 0);
@@ -65,7 +65,7 @@ test("an expanded story grows to hold its tasks, inside its box", () => {
 });
 
 test("story dependencies run left to right inside a frame", () => {
-  const l = layoutGraph(model, specs("state"), new Set(), () => 2, { w: 3000, h: 700 }, "rows");
+  const l = layoutGraph(model, specs("feature"), new Set(), () => ({ lines: 2, who: false }), { w: 3000, h: 700 }, "columns");
   const a = l.stories.get("s-5e05")?.box as Box;
   const b = l.stories.get("s-4d04")?.box as Box;
   expect(a.x + a.w).toBeLessThan(b.x);
@@ -85,7 +85,7 @@ test("fitView centres, never scales above 1, keeps the minimum unless the width 
 
 test("by Feature the frames run in columns by dependency, fillers under the shortest column", () => {
   const frames = specs("feature");
-  const l = layoutGraph(model, frames, new Set(), () => 2, { w: 1200, h: 800 }, "columns");
+  const l = layoutGraph(model, frames, new Set(), () => ({ lines: 2, who: false }), { w: 1200, h: 800 }, "columns");
   const frameOf = (story: string) => frames.find((f) => f.stories.includes(story))?.id as string;
   const box = (id: string) => l.frames.find((f) => f.id === id)?.box as Box;
   for (const e of model.storyEdges) {

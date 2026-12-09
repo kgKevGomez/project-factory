@@ -60,7 +60,7 @@ button { cursor: pointer; }
  * `st-<status>` for story and task statuses, `tone-<name>` for everything else.
  */
 .st-draft { --tone: var(--c-draft); }
-.st-ready, .st-open { --tone: var(--c-open); }
+.st-ready, .st-ready_to_start { --tone: var(--c-ready); }
 .st-blocked { --tone: var(--c-blocked); }
 .st-in_progress, .st-assigned { --tone: var(--c-assigned); }
 .st-inactive { --tone: var(--c-inactive); }

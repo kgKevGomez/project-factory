@@ -1,28 +1,26 @@
 import { expect, test } from "bun:test";
 import { buildSample } from "../sample/index.ts";
-import { blocksCount, buildGraph, chainEdgeKeys, closedTasks, criticalChain, dueText, featureState, groupStories, openExceptions, openStories, relatedNodes, taskSegments, visibleStories } from "./graph.ts";
+import { blocksCount, buildGraph, chainEdgeKeys, closedTasks, criticalChain, dueText, featureState, groupStories, openStories, openValue, relatedNodes, taskSegments, visibleStories } from "./graph.ts";
 
 const { project } = buildSample(new Date("2026-12-09T12:00:00Z"));
-const HIDE = { showDone: false, showCancelled: false };
-const ALL = { showDone: true, showCancelled: true };
+const HIDE = { showCancelled: false };
+const ALL = { showCancelled: true };
 
-test("cancelled stories only show on request, done stories nothing unfinished waits on can be hidden", () => {
-  const shown = visibleStories(project.stories, { showDone: true, showCancelled: false }).map((s) => s.id);
-  expect(shown).toContain("s-9c09");
-  expect(shown).not.toContain("s-ca0a");
-  const hidden = visibleStories(project.stories, HIDE).map((s) => s.id);
-  expect(hidden).not.toContain("s-9c09");
-  expect(hidden).toContain("s-7a07");
-  expect(visibleStories(project.stories, ALL).length).toBe(project.stories.length);
-  expect(buildGraph(project, HIDE).hiddenDone).toBe(1);
+test("done stories are not on the canvas but listed for the strip; cancelled ones show on request", () => {
+  const ids = (o: { showCancelled: boolean }) => visibleStories(project.stories, o).map((s) => s.id);
+  expect(ids(HIDE)).not.toContain("s-9c09");
+  expect(ids(HIDE)).not.toContain("s-7a07");
+  expect(ids(HIDE)).not.toContain("s-ca0a");
+  expect(ids(ALL)).toContain("s-ca0a");
+  expect(ids(ALL)).not.toContain("s-9c09");
+  expect(buildGraph(project, HIDE).done.map((s) => s.id).sort()).toEqual(["s-7a07", "s-9c09"]);
   expect(buildGraph(project, HIDE).cancelled).toBe(1);
-  expect(buildGraph(project, ALL).hiddenDone).toBe(0);
 });
 
 test("nodes and edges: depends_on between stories, blocked_by between tasks", () => {
   const m = buildGraph(project, HIDE);
-  expect(m.stories.map((s) => s.id).sort()).toEqual(["s-3c03", "s-4d04", "s-5e05", "s-6f06", "s-7a07", "s-8d08", "s-d001", "s-fa0f"]);
-  expect(m.storyEdges.map((e) => `${e.from}>${e.to}`).sort()).toEqual(["s-4d04>s-fa0f", "s-5e05>s-4d04", "s-7a07>s-5e05", "s-7a07>s-8d08", "s-8d08>s-fa0f"]);
+  expect(m.stories.map((s) => s.id).sort()).toEqual(["s-3c03", "s-4d04", "s-5e05", "s-6f06", "s-8d08", "s-d001", "s-fa0f"]);
+  expect(m.storyEdges.map((e) => `${e.from}>${e.to}`).sort()).toEqual(["s-4d04>s-fa0f", "s-5e05>s-4d04", "s-8d08>s-fa0f"]);
   const s5 = m.stories.find((s) => s.id === "s-5e05");
   expect(s5?.tasks.map((t) => t.id)).toEqual(["s-5e05/t1", "s-5e05/t2", "s-5e05/t3", "s-5e05/t4", "s-5e05/t5"]);
   expect(s5?.taskEdges.map((e) => `${e.from}>${e.to}`)).toEqual(["s-5e05/t1>s-5e05/t2", "s-5e05/t2>s-5e05/t3", "s-5e05/t3>s-5e05/t5"]);
@@ -40,23 +38,21 @@ test("edges to hidden stories are dropped", () => {
 
 test("a story's upstream is everything it waits on, its downstream everything waiting on it", () => {
   const m = buildGraph(project, HIDE);
-  expect([...m.upstream("s-fa0f")].sort()).toEqual(["s-4d04", "s-5e05", "s-7a07", "s-8d08"]);
-  expect([...m.downstream("s-7a07")].sort()).toEqual(["s-4d04", "s-5e05", "s-8d08", "s-fa0f"]);
-  expect([...m.upstream("s-5e05")]).toEqual(["s-7a07"]);
-  expect([...m.upstream("s-7a07")]).toEqual([]);
+  expect([...m.upstream("s-fa0f")].sort()).toEqual(["s-4d04", "s-5e05", "s-8d08"]);
+    expect([...m.upstream("s-5e05")]).toEqual([]);
   expect([...m.downstream("s-fa0f")]).toEqual([]);
 });
 
 test("a task also waits on what its story waits on, and what waits on its story waits on it", () => {
   const m = buildGraph(project, HIDE);
-  expect([...m.upstream("s-5e05/t3")].sort()).toEqual(["s-5e05/t1", "s-5e05/t2", "s-7a07"]);
+  expect([...m.upstream("s-5e05/t3")].sort()).toEqual(["s-5e05/t1", "s-5e05/t2"]);
   expect([...m.downstream("s-5e05/t2")].sort()).toEqual(["s-4d04", "s-5e05/t3", "s-5e05/t5", "s-fa0f"]);
-  expect([...m.upstream("s-4d04/t2")].sort()).toEqual(["s-4d04/t1", "s-5e05", "s-7a07"]);
+  expect([...m.upstream("s-4d04/t2")].sort()).toEqual(["s-4d04/t1", "s-5e05"]);
 });
 
 test("selecting a node lights it, what it waits on, what waits on it and its story", () => {
   const m = buildGraph(project, HIDE);
-  expect([...relatedNodes(m, "s-5e05/t3")].sort()).toEqual(["s-4d04", "s-5e05", "s-5e05/t1", "s-5e05/t2", "s-5e05/t3", "s-5e05/t5", "s-7a07", "s-fa0f"]);
+  expect([...relatedNodes(m, "s-5e05/t3")].sort()).toEqual(["s-4d04", "s-5e05", "s-5e05/t1", "s-5e05/t2", "s-5e05/t3", "s-5e05/t5", "s-fa0f"]);
   expect(relatedNodes(m, "s-d001")).toEqual(new Set(["s-d001"]));
 });
 
@@ -120,8 +116,7 @@ test("by Feature: a frame per Feature in the given order, then No Feature", () =
   expect(none?.stories).toContain("s-6f06");
   expect(none?.title).toBe("No Feature");
   const accounts = groups.find((g) => g.id === "f-accounts");
-  expect(accounts?.state).toBe("done");
-  expect(accounts?.done).toBe(accounts?.total);
+  expect(accounts).toBeUndefined();
 });
 
 test("a Feature with no stories still gets a frame; one whose stories are all hidden does not", () => {
@@ -131,16 +126,17 @@ test("a Feature with no stories still gets a frame; one whose stories are all hi
   const empty = groupStories(m, p, "feature").find((g) => g.id === "f-empty");
   expect(empty?.state).toBe("empty");
   expect(empty?.stories).toEqual([]);
-  expect(groupStories(m, p, "feature").some((g) => g.id === "f-accounts")).toBe(true);
+  expect(groupStories(m, p, "feature").some((g) => g.id === "f-accounts")).toBe(false);
   const hideAccounts = buildGraph({ stories: p.stories.filter((s) => s.feature !== "f-accounts" || s.id !== "s-9c09") }, HIDE);
   expect(hideAccounts.stories.some((s) => s.id === "s-9c09")).toBe(false);
 });
 
-test("by state: Done, Active, Ready, Blocked, Draft in that order, empty ones left out, Cancelled only when shown", () => {
+test("by state: Active, Ready, Blocked, Draft in that order, no Done, Cancelled only when shown", () => {
   const ids = (m: ReturnType<typeof buildGraph>) => groupStories(m, project, "state").map((g) => g.id);
-  expect(ids(buildGraph(project, ALL))).toEqual(["done", "active", "ready", "blocked", "draft", "cancelled"]);
-  const hidden = buildGraph(project, { showDone: false, showCancelled: false });
+  expect(ids(buildGraph(project, ALL))).toEqual(["active", "ready", "blocked", "draft", "cancelled"]);
+  const hidden = buildGraph(project, HIDE);
   expect(ids(hidden)).not.toContain("cancelled");
+  expect(ids(hidden)).not.toContain("done");
   const active = groupStories(hidden, project, "state").find((g) => g.id === "active");
   expect(active?.stories.every((id) => ["in_progress", "in_review"].includes(project.stories.find((s) => s.id === id)?.status ?? ""))).toBe(true);
 });
@@ -155,17 +151,30 @@ test("a due date reads in days from today and is late only while the Feature is 
   expect(dueText("2026-12-08", now, "active").text).toBe("due 2026-12-08, yesterday");
 });
 
-test("stories start expanded unless done; the query holds only the exceptions", () => {
+test("every story starts collapsed; the query lists the expanded ones, stories with no tasks never open", () => {
   const m = buildGraph(project, ALL);
-  const withTasks = m.stories.filter((s) => s.tasks.length > 0);
-  const byDefault = openStories(m, undefined, undefined);
-  expect([...byDefault].sort()).toEqual(withTasks.filter((s) => s.story.status !== "done").map((s) => s.id).sort());
-  expect(openExceptions(m, byDefault)).toEqual({ open: null, closed: null });
-  expect(openExceptions(m, new Set())).toEqual({ open: null, closed: [...byDefault].join(",") });
-  const everything = new Set(withTasks.map((s) => s.id));
-  const ex = openExceptions(m, everything);
-  expect(ex.closed).toBeNull();
-  expect([...openStories(m, ex.open ?? undefined, ex.closed ?? undefined)].sort()).toEqual([...everything].sort());
-  expect(openStories(m, "s-d001,s-nope", "s-5e05").has("s-5e05")).toBe(false);
-  expect(openStories(m, "s-d001", undefined).has("s-d001")).toBe(m.stories.find((s) => s.id === "s-d001")?.tasks.length !== 0);
+  expect(openStories(m, undefined).size).toBe(0);
+  const withTasks = m.stories.filter((s) => s.tasks.length > 0).map((s) => s.id);
+  expect([...openStories(m, withTasks.join(","))].sort()).toEqual([...withTasks].sort());
+  expect(openStories(m, "s-d001,s-nope").size).toBe(0);
+  expect(openValue([])).toBeNull();
+  expect(openValue(["s-5e05", "s-6f06"])).toBe("s-5e05,s-6f06");
+});
+
+test("a Feature's progress counts its done stories, which are not on the canvas", () => {
+  const p = structuredClone(project);
+  const done = p.stories.find((s) => s.id === "s-9c09");
+  if (!done) throw new Error("sample changed");
+  done.feature = "f-invoice-export";
+  const group = groupStories(buildGraph(p, HIDE), p, "feature").find((g) => g.id === "f-invoice-export");
+  expect(group?.stories).not.toContain("s-9c09");
+  expect(group?.done).toBeGreaterThanOrEqual(1);
+});
+
+test("tasks with no state worth showing form a neutral last segment", () => {
+  const s = project.stories.find((x) => x.id === "s-d001");
+  const task = project.stories.flatMap((x) => x.tasks).find((t) => t.status === "open" && !t.ready_to_start);
+  const segs = taskSegments(task ? [task] : [], Date.parse("2026-12-09T12:00:00Z"));
+  expect(s).toBeDefined();
+  if (task) expect(segs).toEqual([{ status: "draft", count: 1 }]);
 });

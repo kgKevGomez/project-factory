@@ -13,10 +13,11 @@ export interface Box extends Point {
 }
 
 /** The narrowest story box; a box is as wide as its tasks plus padding, never less. */
-export const STORY_W = 208;
+export const STORY_W = 240;
 export const TASK_W = 172;
 const TASK_H = 40;
 const TASK_H_WHO = 56;
+const TASK_H_PLAIN = 28;
 /** Space around the tasks inside an expanded story. */
 export const PAD = 10;
 export const FRAME_PAD = 12;
@@ -34,19 +35,24 @@ export function taskHasWho(t: Pick<TaskSummary, "status" | "assignment">): boole
   return t.assignment !== null && (t.status === "assigned" || t.status === "inactive");
 }
 
+/** A task shows a state unless nothing blocks it and nobody holds it while its story is still a draft. */
+export function taskHasState(t: Pick<TaskSummary, "status" | "ready_to_start">): boolean {
+  return t.status !== "open" || t.ready_to_start;
+}
+
 /** Top of the thin task bar of a story box. */
 export function barY(titleLines: number): number {
   return 26 + Math.max(1, titleLines) * LINE + 8;
 }
 
-/** Height of the head of a story (id row, title, task bar and its caption); an expanded story's tasks go under it. */
-export function headerHeight(titleLines: number): number {
-  return barY(titleLines) + 4 + 6 + 14 + 6;
+/** Height of the head of a story (id row, title, task bar and its caption, and a row of who is working when `who`). */
+export function headerHeight(titleLines: number, who = false): number {
+  return barY(titleLines) + 4 + 6 + 14 + (who ? 18 : 0) + 6;
 }
 
 /** Height of a collapsed story: just the head. */
-export function collapsedHeight(titleLines: number): number {
-  return headerHeight(titleLines) + 4;
+export function collapsedHeight(titleLines: number, who = false): number {
+  return headerHeight(titleLines, who) + 4;
 }
 
 interface Item {
@@ -426,7 +432,7 @@ export interface TaskLayout {
 
 /** Tasks of one story, relative to the area under its head. */
 export function layoutTasks(node: Pick<GraphStoryNode, "tasks" | "taskEdges">): TaskLayout {
-  const items = node.tasks.map((t) => ({ id: t.id, w: TASK_W, h: taskHasWho(t.task) ? TASK_H_WHO : TASK_H }));
+  const items = node.tasks.map((t) => ({ id: t.id, w: TASK_W, h: taskHasWho(t.task) ? TASK_H_WHO : taskHasState(t.task) ? TASK_H : TASK_H_PLAIN }));
   const p = packBoxes(items, node.taskEdges, TASK_GAP, 16, 4.5);
   const edges = node.taskEdges.flatMap((edge) => {
     const a = p.boxes.get(edge.from);
@@ -656,21 +662,21 @@ function arrangeColumns(sizes: Size[], plan: FramePlan, canvas: Size): Arrangeme
 export type Arrange = "columns" | "rows";
 
 /** Widths tried for the contents of a frame: from tall and narrow to short and wide. */
-const ASPECTS = [1.2, 1.7, 2.6, 4];
+const ASPECTS = [1.2, 1.7, 2.6, 4, 7, 12];
 
 /**
  * Frames on the canvas, the stories of each frame laid out inside it. Each story is a box as wide as its tasks plus
- * padding and no less than STORY_W (`lines` gives the number of title lines it needs at a width; the stories in `open`
- * grow to hold their tasks). `columns` puts the frames in columns by dependency, left to right; `rows` puts them in
+ * padding and no less than STORY_W (`measure` gives the number of title lines it needs at a width and whether a row of who
+ * is working shows when it is collapsed; the stories in `open` grow to hold their tasks). `columns` puts the frames in columns by dependency, left to right; `rows` puts them in
  * wrapped rows of the same height. Both pick what shows the whole graph at the largest scale in `canvas`. With
- * `stack`, the stories of a frame may run top to bottom instead of left to right when that raises the scale by at
- * least 3 percent.
+ * `stack`, the stories of a frame run top to bottom instead of left to right, but only when the graph does not fit at
+ * scale 0.9 left to right and stacking raises the scale by at least 3 percent.
  */
 export function layoutGraph(
   model: GraphModel,
   frames: FrameSpec[],
   open: ReadonlySet<string>,
-  lines: (id: string, width: number) => number,
+  measure: (id: string, width: number) => { lines: number; who: boolean },
   canvas: Size,
   arrange: Arrange,
   stack = false,
@@ -682,9 +688,10 @@ export function layoutGraph(
       const t = layoutTasks(s);
       const w = Math.max(STORY_W, t.width + PAD * 2);
       tasks.set(s.id, t);
-      sizeOf.set(s.id, { w, h: headerHeight(lines(s.id, w)) + t.height + PAD });
+      sizeOf.set(s.id, { w, h: headerHeight(measure(s.id, w).lines) + t.height + PAD });
     } else {
-      sizeOf.set(s.id, { w: STORY_W, h: collapsedHeight(lines(s.id, STORY_W)) });
+      const m = measure(s.id, STORY_W);
+      sizeOf.set(s.id, { w: STORY_W, h: collapsedHeight(m.lines, m.who) });
     }
   }
 
@@ -714,6 +721,8 @@ export function layoutGraph(
 
   const area = { w: Math.max(1, canvas.w - 24), h: Math.max(1, canvas.h - 24) };
   const plan = arrange === "columns" ? planFrames(model, frames) : null;
+  // Frames that depend on nothing at all go in up to three columns of their own.
+  if (plan && plan.columns.length === 0) plan.columns = Array.from({ length: Math.min(3, plan.fillers.length) }, () => []);
   const byColumns = plan !== null && plan.columns.length > 0;
   const evaluate = (choice: number[]): Arrangement => {
     const sizes = choice.map((v, i) => sizeFor(i, v));
@@ -728,23 +737,26 @@ export function layoutGraph(
 
   let choice = variants.map((packs) => Math.min(1, packs.filter((p) => !p.stacked).length - 1));
   let best: Arrangement | null = frames.length > 0 ? evaluate(choice) : null;
-  for (let pass = 0; pass < 2 && best; pass++) {
-    frames.forEach((_, i) => {
-      const count = (variants[i] as Packed[]).length;
-      for (let v = 0; v < count; v++) {
-        if (v === choice[i]) continue;
-        const next = [...choice];
-        next[i] = v;
-        const a = evaluate(next);
+  const descend = (allowStacked: boolean) => {
+    for (let pass = 0; pass < 2 && best; pass++) {
+      frames.forEach((_, i) => {
         const packs = variants[i] as Packed[];
-        const gain = packs[v]?.stacked && !packs[choice[i] as number]?.stacked ? 1.03 : 1;
-        if (best && beats(a, best, gain)) {
-          best = a;
-          choice = next;
+        for (let v = 0; v < packs.length; v++) {
+          if (v === choice[i] || (!allowStacked && packs[v]?.stacked)) continue;
+          const next = [...choice];
+          next[i] = v;
+          const a = evaluate(next);
+          const gain = packs[v]?.stacked && !packs[choice[i] as number]?.stacked ? 1.03 : 1;
+          if (best && beats(a, best, gain)) {
+            best = a;
+            choice = next;
+          }
         }
-      }
-    });
-  }
+      });
+    }
+  };
+  descend(false);
+  if (stack && best && (score(best)[0] as number) < 0.9) descend(true);
 
   const outFrames: FrameLayout[] = [];
   const stories = new Map<string, StoryLayout>();

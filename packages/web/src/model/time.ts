@@ -17,9 +17,20 @@ export function isInactiveAt(assignment: Pick<ExportAssignment, "expires_at">, n
   return nowMs > inactiveAfter(assignment.expires_at);
 }
 
-/** The status to show: an assigned task whose assignment has expired by the browser clock is inactive. */
-export function effectiveTaskStatus(task: Pick<TaskSummary, "status" | "assignment">, nowMs: number): TaskStatus {
+/**
+ * What the interface calls a task's state. The export's `open` is never shown as such: an open task that can be taken
+ * is "ready to start".
+ */
+export type TaskState = Exclude<TaskStatus, "open"> | "ready_to_start";
+
+/**
+ * The state to show for a task, or null when it has none worth showing: a task that nothing blocks and nobody holds, but
+ * whose story cannot be worked on (it is still a draft). An assigned task whose assignment has expired by the browser
+ * clock is inactive.
+ */
+export function effectiveTaskStatus(task: Pick<TaskSummary, "status" | "assignment" | "ready_to_start">, nowMs: number): TaskState | null {
   if (task.status === "assigned" && task.assignment && isInactiveAt(task.assignment, nowMs)) return "inactive";
+  if (task.status === "open") return task.ready_to_start ? "ready_to_start" : null;
   return task.status;
 }
 
