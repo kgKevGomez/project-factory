@@ -544,7 +544,7 @@ Every view sits in the same frame:
   7. stories that are ready or under way with open questions;
   8. warnings from `pf validate`.
 
-  An item names the `pf` command that resolves it, with a button to copy it. The interface stays read-only: it says what to run.
+  An item carries the one line that resolves it, with a button to copy it. Agents run `pf` themselves, so for starting or taking over a task the line is what the driver tells the agent ("Work on task s-2b02/t4."); for the steps a driver does in a terminal (sign-off, `pf validate`, `pf pr sync`) it is the command. The interface stays read-only.
 - **Working now**: one card per live assignment with the driver, agent, host, impacted areas, any accepted overlap, and a bar showing how much of the assignment's time is used.
 - **Ready to start**: the tasks an agent can be given now, by story priority and then by how many tasks each unblocks, with a warning on those that share an impacted area with work in progress.
 - **Recent activity**: the project factory's commits, grouped by day, with repeats merged.
@@ -581,7 +581,7 @@ One search field, and filters added from a menu: status, Feature, repo, impacted
 
 **Story.** A header with status, priority, Feature, repos, tokens, sessions, and who created, readied and signed off the story. Then "Left until Done": the Definition of Done as four checks, each with a count (for a draft story, the Definition of Ready instead). The rest is in tabs:
 - **Acceptance**: one row per AC with its state, the tasks that cover it, the agent completion report and the verified evidence. A row opens to show every evidence item, linking to the commit, PR or artifact.
-- **Tasks**: status, what each covers and waits on, assignment, impacted areas with overlaps, PRs. Selecting a task opens its panel: text, assignment details, sessions, and the command to start or take over the task when one applies.
+- **Tasks**: status, what each covers and waits on, assignment, impacted areas with overlaps, PRs. Selecting a task opens its panel: text, assignment details, sessions, and the line to give an agent to start or take over the task when one applies.
 - **Sessions**: one row per session with driver, agent, outcome, active time, tokens, friction and rating. A row opens to the tokens per agent, friction by kind, code facts, session notes and the plan.
 - **Timeline**, **Story text**, and the cited **Discovery** records.
 

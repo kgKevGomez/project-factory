@@ -3,10 +3,10 @@ import { Fragment, useState } from "react";
 import { useNow } from "../clock.ts";
 import { useData } from "../data.ts";
 import { groupActivity, lineText, type ActivityLine, type ActivityRef } from "../model/activity.ts";
-import { attentionItems, liveAssignments, readyTasks, type AttentionItem, type ReadyTask } from "../model/attention.ts";
+import { attentionItems, liveAssignments, readyTasks, startPrompt, type AttentionItem, type ReadyTask } from "../model/attention.ts";
 import { ago, agoShort, formatClock, effectiveTaskStatus, formatDuration, parseTime } from "../model/time.ts";
 import { usePrefs } from "../prefs.ts";
-import { Agent, Avatar, Chips, CopyCommand, Empty, flashClass, Icon, Legend, Priority, Section, SegBar, Stat, StoryId, StoryLink, TimeBar, statusLabel } from "../ui.tsx";
+import { Agent, Avatar, Chips, CopyCommand, CopyPrompt, Empty, flashClass, Icon, Legend, Priority, Section, SegBar, Stat, StoryId, StoryLink, TimeBar, statusLabel } from "../ui.tsx";
 import "./overview.css";
 
 const STATUS_ORDER: readonly StoryStatus[] = ["draft", "ready", "blocked", "in_progress", "in_review", "done"];
@@ -119,9 +119,10 @@ function AttentionRow({ item, mine, nowMs, flash }: { item: AttentionItem; mine:
           )}
           <span className="muted truncate">{item.detail}</span>
         </div>
-        {item.command || item.link ? (
+        {item.action || item.link ? (
           <div className="row wrap gap-3">
-            {item.command ? <CopyCommand command={item.command} /> : null}
+            {item.action?.by === "agent" ? <CopyPrompt text={item.action.text} /> : null}
+            {item.action?.by === "driver" ? <CopyCommand command={item.action.text} label="Run" /> : null}
             {item.link ? (
               <a className="small" href={item.link.url} target="_blank" rel="noreferrer noopener">
                 {item.link.label}
@@ -213,7 +214,7 @@ function ReadyRow({ r }: { r: ReadyTask }) {
           </Warn>
         ))}
         {story.open_questions > 0 ? <Warn>{story.open_questions === 1 ? "1 open question" : `${story.open_questions} open questions`} on the story</Warn> : null}
-        <CopyCommand command={`pf start ${story.id}/${task.id}`} />
+        <CopyPrompt text={startPrompt(story.id, task.id)} />
       </div>
     </li>
   );

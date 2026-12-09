@@ -1,8 +1,27 @@
 import type { ExportAssignment, ProjectExport, StorySummary, TaskSummary } from "@pf/schema";
 import { effectiveTaskStatus, isInactiveAt, parseTime } from "./time.ts";
 
-/** An assignment this close to its expiry is worth a renewal. */
+/** An assignment this close to its expiry is worth a look. */
 export const EXPIRING_SOON_MS = 15 * 60 * 1000;
+
+/**
+ * What resolves an item, as a line to copy. The agent runs `pf` itself (start, take over, plan, evidence, finish), so
+ * for those steps the line is what the driver tells the agent; only the steps a driver does in a terminal are commands.
+ */
+export interface AttentionAction {
+  by: "agent" | "driver";
+  text: string;
+}
+
+/** What a driver tells an agent to have it take a task; the agent starts it through `pf` before touching code. */
+export function startPrompt(story: string, task: string): string {
+  return `Work on task ${story}/${task}.`;
+}
+
+/** The agent may take over an assignment only when the driver says so, so the line says so. */
+export function takeOverPrompt(story: string, task: string): string {
+  return `Take over task ${story}/${task} and continue it. I am the driver and I ask for this take over.`;
+}
 
 /** In ranking order: what a driver should look at first comes first. */
 export const ATTENTION_KINDS = ["inactive", "error", "expiring", "signoff", "review", "unverified", "questions", "warning"] as const;
@@ -23,8 +42,8 @@ export interface AttentionItem {
   subject: string;
   /** One more line of context. */
   detail: string;
-  /** The `pf` command that resolves it, when one does. */
-  command: string | null;
+  /** What resolves it, when one line does. */
+  action: AttentionAction | null;
   /** The driver it concerns most, when there is one. */
   driver: string | null;
   /** When it started (for "inactive for 3h") or is due (for an expiry). */
@@ -83,7 +102,7 @@ export function attentionItems(project: ProjectExport, nowMs: number): Attention
         task: a.planning ? null : a.task,
         subject,
         detail: who,
-        command: a.planning ? null : `pf start ${a.story}/${a.task} --take-over`,
+        action: a.planning ? null : { by: "agent", text: takeOverPrompt(a.story, a.task) },
         driver: a.driver,
         at: a.expires_at,
         link: null,
@@ -96,8 +115,8 @@ export function attentionItems(project: ProjectExport, nowMs: number): Attention
         story: a.story,
         task: a.planning ? null : a.task,
         subject,
-        detail: who,
-        command: a.planning ? null : "pf renew",
+        detail: `${who}. Any pf step from its worktree renews it`,
+        action: null,
         driver: a.driver,
         at: a.expires_at,
         link: null,
@@ -114,7 +133,7 @@ export function attentionItems(project: ProjectExport, nowMs: number): Attention
       task: null,
       subject: p.path,
       detail: p.message,
-      command: "pf validate",
+      action: { by: "driver", text: "pf validate" },
       driver: null,
       at: null,
       link: null,
@@ -132,7 +151,7 @@ export function attentionItems(project: ProjectExport, nowMs: number): Attention
         task: null,
         subject: story.title,
         detail: "Every task is closed and every acceptance criterion is verified",
-        command: `pf story signoff ${story.id}`,
+        action: { by: "driver", text: `pf story signoff ${story.id}` },
         driver: null,
         at: story.last_activity,
         link: null,
@@ -150,7 +169,7 @@ export function attentionItems(project: ProjectExport, nowMs: number): Attention
         task: task.id,
         subject: task.title,
         detail: waiting.length > 0 ? waiting.map((p) => `${prLabel(p.url)}, ${p.state === "unknown" ? "state unknown" : p.state}`).join("; ") : "Run pf pr sync once its pull requests are merged",
-        command: waiting.length > 0 ? null : "pf pr sync",
+        action: waiting.length > 0 ? null : { by: "driver", text: "pf pr sync" },
         driver: task.assignment?.driver ?? null,
         at: null,
         link: first ? { label: prLabel(first.url), url: first.url } : null,
@@ -166,7 +185,7 @@ export function attentionItems(project: ProjectExport, nowMs: number): Attention
         task: null,
         subject: story.title,
         detail: `${plural(n, "acceptance criterion has", "acceptance criteria have")} an agent completion report and no verified evidence`,
-        command: null,
+        action: null,
         driver: null,
         at: null,
         link: null,
@@ -186,7 +205,7 @@ export function attentionItems(project: ProjectExport, nowMs: number): Attention
             : story.status === "blocked"
               ? "The story is blocked, and has questions unanswered"
               : "Work is under way with questions unanswered",
-        command: null,
+        action: null,
         driver: null,
         at: null,
         link: null,

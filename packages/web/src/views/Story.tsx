@@ -2,6 +2,7 @@ import type { Evidence, ExportSession, FeatureSummary, ProjectExport, StoryExpor
 import { Fragment, useState, type ReactNode } from "react";
 import { useNow } from "../clock.ts";
 import { useData, useStory } from "../data.ts";
+import { startPrompt, takeOverPrompt } from "../model/attention.ts";
 import { taskBlockers } from "../model/blockers.ts";
 import { commitUrl, isUrl } from "../model/links.ts";
 import { FRICTION_KINDS, frictionTotal } from "../model/friction.ts";
@@ -9,7 +10,7 @@ import { checkDetail, newest, splitEvidence } from "../model/story.ts";
 import { agoShort, effectiveTaskStatus, formatClock, formatSeconds, formatTokens, isInactiveAt, type StoryTask } from "../model/time.ts";
 import { formatRoute } from "../model/route.ts";
 import { setQuery, useStoryHref } from "../router.ts";
-import { Agent, Callout, Chips, Countdown, CopyCommand, Driver, Empty, Icon, Markdown, OutcomePill, Pill, Priority, PrList, Section, StatusDot, StatusPill, StoryLink, StoryId, Tabs, Tokens, Who, flashClass, statusLabel, type TabItem } from "../ui.tsx";
+import { Agent, Callout, Chips, Countdown, CopyPrompt, Driver, Empty, Icon, Markdown, OutcomePill, Pill, Priority, PrList, Section, StatusDot, StatusPill, StoryLink, StoryId, Tabs, Tokens, Who, flashClass, statusLabel, type TabItem } from "../ui.tsx";
 import "./story.css";
 
 type TabId = "acceptance" | "tasks" | "sessions" | "timeline" | "text" | "discovery";
@@ -417,7 +418,7 @@ function TaskPanel({ story, task, taskId, nowMs }: { story: StoryExport; task: S
   const a = s.assignment;
   const status = effectiveTaskStatus(s, nowMs);
   const sessions = story.sessions.filter((x) => x.record.task === s.id);
-  const command = s.ready_to_start ? `pf start ${story.id}/${s.id}` : status === "inactive" ? `pf start ${story.id}/${s.id} --take-over` : null;
+  const prompt = s.ready_to_start ? startPrompt(story.id, s.id) : status === "inactive" ? takeOverPrompt(story.id, s.id) : null;
   return (
     <section className="card sv-panel col gap-4" data-testid="task-panel">
       <div className="row gap-3">
@@ -429,12 +430,7 @@ function TaskPanel({ story, task, taskId, nowMs }: { story: StoryExport; task: S
           <Icon name="close" size={12} /> Close
         </a>
       </div>
-      {command ? (
-        <div className="row wrap gap-3">
-          <span className="muted small">{s.ready_to_start ? "A driver starts this task with" : "A driver takes over this inactive assignment with"}</span>
-          <CopyCommand command={command} />
-        </div>
-      ) : null}
+      {prompt ? <CopyPrompt text={prompt} label={s.ready_to_start ? "To start it, tell your agent" : "To take it over, tell your agent"} /> : null}
       <dl className="kv small">
         <dt>Assignment</dt>
         <dd>
@@ -736,9 +732,9 @@ export function StoryView({ project, id, task, mode, query }: { project: Project
           <Callout key={a.task} tone="tone-danger" testId="inactive-callout">
             <div className="row wrap gap-3">
               <span>
-                The assignment on {a.task} ({a.driver}) is inactive. Another driver can take over with
+                The assignment on {a.task} ({a.driver}) is inactive.
               </span>
-              <CopyCommand command={`pf start ${id}/${a.task} --take-over`} />
+              <CopyPrompt text={takeOverPrompt(id, a.task)} label="To take it over, tell your agent" />
             </div>
           </Callout>
         ))}

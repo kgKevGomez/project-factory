@@ -423,22 +423,45 @@ export function Segmented<T extends string>({
   );
 }
 
-/** A `pf` command with a button that copies it. The interface is read-only: it says what to run. */
-export function CopyCommand({ command }: { command: string }) {
+function CopyButton({ text, what }: { text: string; what: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
-    void navigator.clipboard.writeText(command).then(() => {
+    void navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
   };
   return (
+    <button type="button" className={copied ? "copied" : ""} onClick={copy} aria-label={`Copy ${what}: ${text}`}>
+      <Icon name={copied ? "check" : "copy"} size={14} />
+      {copied ? "copied" : "copy"}
+    </button>
+  );
+}
+
+/** A `pf` command the driver runs in a terminal, with a button that copies it. */
+export function CopyCommand({ command, label }: { command: string; label?: string }) {
+  return (
     <span className="cmd">
+      {label ? <span className="cmd-label">{label}</span> : null}
       <code title={command}>{command}</code>
-      <button type="button" className={copied ? "copied" : ""} onClick={copy} aria-label={`Copy the command ${command}`}>
-        <Icon name={copied ? "check" : "copy"} size={14} />
-        {copied ? "copied" : "copy"}
-      </button>
+      <CopyButton text={command} what="the command" />
+    </span>
+  );
+}
+
+/**
+ * A line the driver gives to their agent, with a button that copies it. The agent runs `pf` itself, so for starting or
+ * taking over a task this, not a command, is what the driver needs.
+ */
+export function CopyPrompt({ text, label = "Tell your agent" }: { text: string; label?: string }) {
+  return (
+    <span className="cmd">
+      <span className="cmd-label">{label}</span>
+      <span className="cmd-prompt" title={text}>
+        {text}
+      </span>
+      <CopyButton text={text} what="the line for the agent" />
     </span>
   );
 }

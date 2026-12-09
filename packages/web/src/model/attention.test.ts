@@ -26,27 +26,29 @@ test("the sample is ranked: inactive assignment, expiry, reviews, unverified cri
     'warning:stories/s-6f06-email-reminders/tasks/t3.md:Unknown impacted area "emails"',
   ]);
   const inactive = items[0];
-  expect(inactive?.command).toBe("pf start s-6f06/t3 --take-over");
+  expect(inactive?.action).toEqual({ by: "agent", text: "Take over task s-6f06/t3 and continue it. I am the driver and I ask for this take over." });
   expect(inactive?.driver).toBe("ana@acme.com");
   expect(inactive?.tone).toBe("danger");
   expect(items[2]?.link?.label).toBe("acme/web#19");
   expect(items[2]?.title).toBe("Pull requests waiting for review");
 });
 
-test("a planning assignment has no task and no command", () => {
-  const planning = attentionItems(sample(), NOW.getTime()).find((i) => i.key === "expiring:s-3c03/_plan");
-  expect(planning?.task).toBeNull();
-  expect(planning?.command).toBeNull();
+test("a planning assignment has no task, and no line for an agent once it is inactive", () => {
+  const expiring = attentionItems(sample(), NOW.getTime()).find((i) => i.key === "expiring:s-3c03/_plan");
+  expect(expiring?.task).toBeNull();
+  const inactive = attentionItems(sample(), NOW.getTime() + 30 * 60_000).find((i) => i.key === "inactive:s-3c03/_plan");
+  expect(inactive?.kind).toBe("inactive");
+  expect(inactive?.action).toBeNull();
 });
 
-test("an assignment close to its expiry asks for a renewal, and stops once it is inactive", () => {
+test("an assignment close to its expiry is flagged without a line to copy, and becomes inactive after it", () => {
   const p = sample();
   const live = p.assignments.find((a) => a.story === "s-5e05" && a.task === "t2");
   if (!live) throw new Error("no live assignment in the sample");
   expect(attentionItems(p, NOW.getTime()).some((i) => i.key === "expiring:s-5e05/t2")).toBe(false);
   live.expires_at = new Date(NOW.getTime() + 10 * 60_000).toISOString();
   const soon = attentionItems(p, NOW.getTime()).find((i) => i.key === "expiring:s-5e05/t2");
-  expect(soon?.command).toBe("pf renew");
+  expect(soon?.action).toBeNull();
   const later = attentionItems(p, NOW.getTime() + 30 * 60_000);
   expect(later.some((i) => i.key === "expiring:s-5e05/t2")).toBe(false);
   expect(later.some((i) => i.key === "inactive:s-5e05/t2")).toBe(true);
@@ -60,7 +62,7 @@ test("a story with closed tasks and verified criteria waits for sign-off only", 
   s.ac_states = { none: 0, reported: 0, verified: 2 };
   expect(awaitsSignoff(s)).toBe(true);
   const item = attentionItems(p, NOW.getTime()).find((i) => i.kind === "signoff");
-  expect(item?.command).toBe("pf story signoff s-8d08");
+  expect(item?.action).toEqual({ by: "driver", text: "pf story signoff s-8d08" });
 });
 
 test("an error in the project factory ranks right after inactive assignments", () => {
