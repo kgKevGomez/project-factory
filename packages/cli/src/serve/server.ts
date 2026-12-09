@@ -13,6 +13,8 @@ export interface ServeOptions {
   intervalSeconds: number;
   /** Receives one line per failed load. */
   log: (line: string) => void;
+  /** The driver of this machine. The site puts their work first unless the reader asks for the team view. */
+  driver: string;
   /** Watch the managed clone for changes made by other pf processes. Default true. */
   watchClone?: boolean;
 }
@@ -117,7 +119,7 @@ export async function startServer(opts: ServeOptions): Promise<RunningServer> {
     async fetch(req, srv) {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
       const path = new URL(req.url).pathname;
-      if (path === "/config.json") return json(JSON.stringify({ data: "/data/", events: "/events" }));
+      if (path === "/config.json") return json(JSON.stringify({ data: "/data/", events: "/events", driver: opts.driver }));
       if (path === "/events") {
         srv.timeout(req, 0);
         let self: ReadableStreamDefaultController<Uint8Array> | undefined;

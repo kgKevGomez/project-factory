@@ -12,22 +12,10 @@
 .column-cards { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .column-empty { padding: var(--sp-3); border: 1px dashed var(--border-strong); border-radius: var(--r-lg); text-align: center; }
 
-/* Done stays out of the way: a slim rail by status, a toggle at the end of a group otherwise */
-.done-rail {
-  display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); align-self: stretch; min-height: 160px; padding: var(--sp-2) 0;
-  border: 1px dashed var(--border-strong); border-radius: var(--r-lg); background: none; color: var(--text-2);
-}
-.done-rail:hover { background: var(--surface-2); color: var(--text); }
-.done-rail .rail-label { writing-mode: vertical-rl; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
-.done-rail .icon { color: var(--muted); }
-.done-collapse { width: 20px; height: 20px; }
-.done-collapse .flip { transform: rotate(180deg); }
-.done-toggle {
-  display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1); border: none; background: none; border-radius: var(--r-sm);
-  color: var(--text-2); text-align: left;
-}
-.done-toggle:hover { background: var(--surface-2); color: var(--text); }
-.done-toggle .icon { color: var(--muted); }
+/* The Done column shows the stories done within a period, picked in its head */
+.column-head .done-period { margin-left: auto; height: 24px; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--text-2); }
+.column-head .done-period + .count { margin-left: 0; }
+.done-earlier { align-self: flex-start; padding: 0 var(--sp-1); }
 
 a.story-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
 .story-title {

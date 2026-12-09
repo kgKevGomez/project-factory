@@ -154,6 +154,7 @@ function storySummary(state: FactoryState, s: StoryRecord, d: Derived, at: Date,
     session_count: s.sessions.length,
     active_seconds: active,
     friction,
+    done_at: s.front.signoff?.at ?? null,
     last_activity: latest([
       ...s.sessions.map((x) => x.assignment.finished_at),
       ...s.evidence.map((e) => e.created_at),

@@ -1,11 +1,10 @@
 import type { ExportAssignment, ProjectExport, StoryStatus, StorySummary } from "@pf/schema";
 import { Fragment, useState } from "react";
 import { useNow } from "../clock.ts";
-import { useData } from "../data.ts";
+import { useData, useViewAs } from "../data.ts";
 import { groupActivity, lineText, type ActivityLine, type ActivityRef } from "../model/activity.ts";
 import { attentionItems, liveAssignments, readyTasks, startPrompt, type AttentionItem, type ReadyTask } from "../model/attention.ts";
 import { ago, agoShort, formatClock, effectiveTaskStatus, formatDuration, parseTime } from "../model/time.ts";
-import { usePrefs } from "../prefs.ts";
 import { Agent, Avatar, Chips, CopyCommand, CopyPrompt, Empty, flashClass, Icon, Legend, Priority, Section, SegBar, Stat, StoryId, StoryLink, TimeBar, statusLabel } from "../ui.tsx";
 import "./overview.css";
 
@@ -326,7 +325,7 @@ function Feed({ project, nowMs }: { project: ProjectExport; nowMs: number }) {
 export function Overview({ project }: { project: ProjectExport; query: Record<string, string> }) {
   const nowMs = useNow();
   const { flash } = useData();
-  const { viewAs } = usePrefs();
+  const viewAs = useViewAs();
   const stories = new Map(project.stories.map((s) => [s.id, s]));
   // "Yours" is what the driver holds: an item about their own assignment, or an item without a driver on a story they work on.
   const mineStory = new Set(viewAs ? project.assignments.filter((a) => a.driver === viewAs).map((a) => a.story) : []);

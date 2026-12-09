@@ -125,6 +125,7 @@
           "session_count",
           "active_seconds",
           "friction",
+          "done_at",
           "last_activity",
           "tasks"
         ],
@@ -332,6 +333,17 @@
                 "type": "integer"
               }
             }
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_activity": {
             "anyOf": [

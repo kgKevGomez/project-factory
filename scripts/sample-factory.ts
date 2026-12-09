@@ -29,6 +29,7 @@ export const LEE = "lee@acme.com";
 
 export const STORIES = {
   done: "s-1a01",
+  done_earlier: "s-0a0a",
   in_progress: "s-2b02",
   blocked: "s-3c03",
   chain_end: "s-4d04",
@@ -137,6 +138,15 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
         { id: "ac-1", text: "A customer can sign up and log in with email and password", verify: "automated" },
         { id: "ac-2", text: "The login screen shows a clear message for a wrong password", verify: "manual" },
       ],
+    }),
+    doneEarlier: story(STORIES.done_earlier, "Password reset by email", {
+      priority: 2,
+      feature: "f-accounts",
+      repos: ["api"],
+      created: day(62 * DAY),
+      ready: { by: KEVIN, at: stamp(60 * DAY) },
+      signoff: { by: KEVIN, at: stamp(40 * DAY) },
+      acceptance: [{ id: "ac-1", text: "A customer can set a new password from a link sent by email", verify: "automated" }],
     }),
     progress: story(STORIES.in_progress, "Export invoices as CSV", {
       priority: 1,
@@ -377,6 +387,7 @@ export async function createSampleFactory(dir: string): Promise<SampleInfo> {
       "The error text lives in the shared message catalogue.\n",
     ],
   ]);
+  await addStory(stories.doneEarlier, "Customers who forget their password write to support today.", KEVIN, 20 * DAY, []);
 
   await addStory(stories.progress, "Finance rebuilds the month-end invoice list by hand. A CSV export removes that work.", ANA, 15 * DAY, [
     [

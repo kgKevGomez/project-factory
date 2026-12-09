@@ -2,7 +2,7 @@ import type { ExportAssignment, PrState, SessionOutcome, StoryStatus, StorySumma
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Icon } from "./icons.tsx";
 import { assignmentPhase, countdownText, effectiveTaskStatus, formatDuration, formatTokens, parseTime, type TaskState } from "./model/time.ts";
-import { usePrefs } from "./prefs.ts";
+import { useViewAs } from "./data.ts";
 import { useStoryHref } from "./router.ts";
 
 export { Icon } from "./icons.tsx";
@@ -120,7 +120,7 @@ export function initials(name: string): string {
 
 /** True when `driver` is who the reader chose under "View as". */
 export function useIsMe(): (driver: string | null | undefined) => boolean {
-  const { viewAs } = usePrefs();
+  const viewAs = useViewAs();
   return (driver) => viewAs !== null && driver === viewAs;
 }
 

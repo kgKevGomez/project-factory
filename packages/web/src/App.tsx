@@ -3,7 +3,7 @@ import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "
 import { useNow } from "./clock.ts";
 import { useData } from "./data.ts";
 import { Icon, type IconName } from "./icons.tsx";
-import { attentionItems, driversOf } from "./model/attention.ts";
+import { attentionItems } from "./model/attention.ts";
 import { inBacklog, onBoard, storyView } from "./model/filters.ts";
 import { VIEW_LABELS } from "./model/palette.ts";
 import { closeStoryHref, formatRoute, panelOf, type Route, type ViewName } from "./model/route.ts";
@@ -11,7 +11,7 @@ import { ago, formatClock, isStale } from "./model/time.ts";
 import { Palette } from "./palette.tsx";
 import { setPrefs, usePrefs, type ThemeChoice } from "./prefs.ts";
 import { navigate, useRoute } from "./router.ts";
-import { Callout, Segmented, StoryId } from "./ui.tsx";
+import { Avatar, Callout, Segmented, StoryId } from "./ui.tsx";
 
 const Overview = lazy(() => import("./views/Overview.tsx").then((m) => ({ default: m.Overview })));
 const Board = lazy(() => import("./views/Board.tsx").then((m) => ({ default: m.Board })));
@@ -102,23 +102,31 @@ function Sidebar({ project, route }: { project: ProjectExport | null; route: Rou
   );
 }
 
-function ViewAs({ project }: { project: ProjectExport }) {
-  const { viewAs } = usePrefs();
-  const drivers = driversOf(project);
-  const options = viewAs && !drivers.includes(viewAs) ? [...drivers, viewAs] : drivers;
+/** Whose work comes first: the reader's own by default, or nobody's. Shown only when the server says who the reader is. */
+function ViewAs() {
+  const { me } = useData();
+  const { view } = usePrefs();
+  if (me === null) return null;
   return (
-    <label className="view-as" title="Puts this driver's work first. Kept in this browser only.">
-      <Icon name="user" />
-      <span className="sr">View as</span>
-      <select className="select" value={viewAs ?? ""} onChange={(e) => setPrefs({ viewAs: e.target.value === "" ? null : e.target.value })} data-testid="view-as">
-        <option value="">View as everyone</option>
-        {options.map((d) => (
-          <option key={d} value={d}>
-            {d}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="view-as" data-testid="view-as" data-view={view} title="Your work comes first and is marked, or the whole team is shown alike. Kept in this browser only.">
+      <Segmented
+        label="View as"
+        value={view}
+        onChange={(v) => setPrefs({ view: v })}
+        options={[
+          {
+            value: "me",
+            label: (
+              <>
+                <Avatar name={me} />
+                <span className="truncate">{me}</span>
+              </>
+            ),
+          },
+          { value: "team", label: "Team" },
+        ]}
+      />
+    </div>
   );
 }
 
@@ -141,7 +149,7 @@ function Topbar({ project, route, onSearch }: { project: ProjectExport | null; r
           <span className="grow">Search or jump to</span>
           <span className="kbd">{mac ? "⌘K" : "Ctrl K"}</span>
         </button>
-        {project ? <ViewAs project={project} /> : null}
+        <ViewAs />
       </div>
     </header>
   );

@@ -2,21 +2,21 @@ import { useSyncExternalStore } from "react";
 
 export type ThemeChoice = "system" | "light" | "dark";
 
-/** Choices kept in this browser only. The site has no login: `viewAs` is who the reader says they are, nothing more. */
+/** Choices kept in this browser only. `view` is whose work comes first: the reader's own (the default) or nobody's, the team view. */
 export interface Prefs {
   theme: ThemeChoice;
-  viewAs: string | null;
+  view: "me" | "team";
 }
 
 const KEY = "pf.prefs";
-const DEFAULTS: Prefs = { theme: "system", viewAs: null };
+const DEFAULTS: Prefs = { theme: "system", view: "me" };
 
 function load(): Prefs {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>;
     return {
       theme: raw.theme === "light" || raw.theme === "dark" ? raw.theme : "system",
-      viewAs: typeof raw.viewAs === "string" && raw.viewAs !== "" ? raw.viewAs : null,
+      view: raw.view === "team" ? "team" : "me",
     };
   } catch {
     return DEFAULTS;

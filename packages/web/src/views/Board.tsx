@@ -1,24 +1,28 @@
 import type { ExportAssignment, ProjectExport, StorySummary } from "@pf/schema";
 import { useNow } from "../clock.ts";
-import { useData } from "../data.ts";
+import { useData, useViewAs } from "../data.ts";
 import { Icon } from "../icons.tsx";
 import type { ProjectChanges } from "../model/diff.ts";
 import {
   BOARD_COLUMNS,
+  DONE_PERIODS,
+  DONE_PERIOD_LABEL,
   GROUP_BYS,
   NO_FEATURE_FILTER,
+  doneWithin,
+  donePeriodFromQuery,
   filtersFromQuery,
   groupByFromQuery,
   groupStories,
   matchesFilters,
   onBoard,
   type BoardColumn,
+  type DonePeriod,
   type GroupBy,
   type StoryGroup,
 } from "../model/filters.ts";
 import { closedTasks } from "../model/graph.ts";
 import { agoShort, isInactiveAt } from "../model/time.ts";
-import { usePrefs } from "../prefs.ts";
 import { setQuery } from "../router.ts";
 import { AcSummary, Agent, Driver, Empty, Priority, StatusDot, StatusPill, StoryId, StoryLink, TaskBar, Tokens, flashClass } from "../ui.tsx";
 import { NoMatch, StoryFilters } from "./StoryFilters.tsx";
@@ -107,97 +111,86 @@ function StoryCard({
 
 // ---- board ----
 
+/** How far back done stories are shown. Two weeks unless the address says otherwise. */
+function DonePeriodSelect({ period, compact }: { period: DonePeriod; compact?: boolean }) {
+  return (
+    <select
+      className={`select${compact ? " done-period" : ""}`}
+      value={period}
+      aria-label="Show stories done in"
+      onChange={(e) => setQuery({ done: e.target.value === "2w" ? null : e.target.value })}
+      data-testid="done-period"
+    >
+      {DONE_PERIODS.map((p) => (
+        <option key={p} value={p}>
+          {DONE_PERIOD_LABEL[p]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function Columns({
   groups,
   project,
   nowMs,
   flash,
   viewAs,
-  doneOpen,
-  doneLocked,
+  period,
+  earlier,
 }: {
   groups: StoryGroup[];
   project: ProjectExport;
   nowMs: number;
   flash: ProjectChanges;
   viewAs: string | null;
-  /** Done stories are shown. Off by default: finished work stays out of the way. */
-  doneOpen: boolean;
-  /** The Status filter asks for done stories, so they cannot be collapsed. */
-  doneLocked: boolean;
+  period: DonePeriod;
+  /** Done stories that match the filters but were done before the period. */
+  earlier: number;
 }) {
   const heldByMe = (s: StorySummary) => viewAs !== null && project.assignments.some((a) => a.story === s.id && a.driver === viewAs);
-  const mineFirst = (stories: StorySummary[]) => {
-    const mine = stories.filter(heldByMe);
-    return mine.length > 0 ? [...mine, ...stories.filter((s) => !heldByMe(s))] : stories;
-  };
-  const toggleDone = () => setQuery({ done: doneOpen ? null : "1" });
   const byStatus = groups.some((g) => g.status);
-  const card = (s: StorySummary, g: StoryGroup) => (
-    <StoryCard
-      key={s.id}
-      story={s}
-      featureTitle={g.feature ? null : (project.features.find((f) => f.id === s.feature)?.title ?? null)}
-      showStatus={!byStatus}
-      assignments={project.assignments.filter((a) => a.story === s.id)}
-      nowMs={nowMs}
-      flash={flash}
-    />
-  );
-  const rail = byStatus && !doneOpen;
-  const wide = groups.filter((g) => !(rail && g.status === "done")).length;
+  // The viewer's stories first; grouped by something other than status, done stories last.
+  const rank = (s: StorySummary) => (!byStatus && s.status === "done" ? 2 : heldByMe(s) ? 0 : 1);
   return (
     <div className="board-scroll">
-      <div className="board" style={{ gridTemplateColumns: `repeat(${Math.max(wide, 1)}, minmax(152px, 320px))${wide < groups.length ? " var(--sp-10)" : ""}` }}>
+      <div className="board" style={{ gridTemplateColumns: `repeat(${Math.max(groups.length, 1)}, minmax(152px, 320px))` }}>
         {groups.map((g) => {
-          if (g.status === "done" && rail) {
-            return (
-              <button
-                key={g.key}
-                type="button"
-                className="done-rail"
-                aria-expanded="false"
-                title="Show the done stories"
-                onClick={toggleDone}
-                data-testid="board-column-done"
-                data-collapsed="true"
-              >
-                <StatusDot status="done" />
-                <span className="count">{g.stories.length}</span>
-                <span className="rail-label">{g.label}</span>
-                <Icon name="chevronRight" size={12} />
-              </button>
-            );
-          }
-          // Grouped by something other than status, done stories sit under a toggle at the end of their group.
-          const done = byStatus ? [] : g.stories.filter((s) => s.status === "done");
-          const items = mineFirst(byStatus ? g.stories : g.stories.filter((s) => s.status !== "done"));
+          const items = [...g.stories].sort((a, b) => rank(a) - rank(b));
+          const isDone = g.status === "done";
           return (
-            <section key={g.key} className="column" data-testid={`board-column-${g.key}`} data-collapsed="false" aria-label={g.label}>
+            <section key={g.key} className="column" data-testid={`board-column-${g.key}`} aria-label={g.label}>
               <h3 className={`column-head${g.feature || g.key === NO_FEATURE_FILTER ? " two-line" : ""}`}>
                 {g.status ? <StatusDot status={g.status} /> : null}
                 <span className="head-main">
                   <span className="truncate">{g.label}</span>
                   {g.feature?.target_date ? <span className="column-date muted xs truncate">Target {g.feature.target_date}</span> : null}
                 </span>
+                {isDone ? <DonePeriodSelect period={period} compact /> : null}
                 <span className="count">{items.length}</span>
-                {g.status === "done" && !doneLocked ? (
-                  <button type="button" className="icon-btn done-collapse" aria-expanded="true" aria-label="Hide the done stories" title="Hide the done stories" onClick={toggleDone} data-testid="done-collapse">
-                    <Icon name="chevronRight" size={12} className="flip" />
-                  </button>
-                ) : null}
               </h3>
               <div className="column-cards">
-                {items.map((s) => card(s, g))}
-                {items.length === 0 && done.length === 0 ? <p className="column-empty muted small">No stories</p> : null}
-                {done.length > 0 ? (
-                  <button type="button" className="done-toggle small" aria-expanded={doneOpen} onClick={toggleDone} data-testid={`done-toggle-${g.key}`}>
-                    <Icon name={doneOpen ? "chevronDown" : "chevronRight"} size={12} />
-                    <StatusDot status="done" />
-                    {done.length} done
+                {items.map((s) => (
+                  <StoryCard
+                    key={s.id}
+                    story={s}
+                    featureTitle={g.feature ? null : (project.features.find((f) => f.id === s.feature)?.title ?? null)}
+                    showStatus={!byStatus}
+                    assignments={project.assignments.filter((a) => a.story === s.id)}
+                    nowMs={nowMs}
+                    flash={flash}
+                  />
+                ))}
+                {items.length === 0 ? (
+                  <p className="column-empty muted small">
+                    {isDone ? (period === "all" ? "No story is done yet." : `No story was done in the ${DONE_PERIOD_LABEL[period].toLowerCase()}.`) : "No stories"}
+                  </p>
+                ) : null}
+                {isDone && earlier > 0 ? (
+                  <button type="button" className="link-btn small done-earlier" onClick={() => setQuery({ done: "all" })} data-testid="done-earlier">
+                    Show {earlier} done earlier
                   </button>
                 ) : null}
-                {doneOpen ? done.map((s) => card(s, g)) : null}
               </div>
             </section>
           );
@@ -212,17 +205,25 @@ function Columns({
 export function Board({ project, query }: { project: ProjectExport; query: Record<string, string> }) {
   const nowMs = useNow();
   const { flash } = useData();
-  const { viewAs } = usePrefs();
+  const viewAs = useViewAs();
   const asked = filtersFromQuery(query);
   const filters = (FILTER_STATUSES as readonly string[]).includes(asked.status) ? asked : { ...asked, status: "" };
   const group = groupByFromQuery(query.group);
+  const period = donePeriodFromQuery(query.done);
   const total = project.stories.filter((s) => onBoard(s.status)).length;
   const matching = project.stories.filter((s) => matchesFilters(s, project.assignments, filters, nowMs, onBoard));
-  const groups = groupStories(matching, project.assignments, group, filters.status === "cancelled", project.features);
-  const doneLocked = filters.status === "done";
+  const shown = matching.filter((s) => doneWithin(s, period, nowMs));
+  const groups = groupStories(shown, project.assignments, group, filters.status === "cancelled", project.features);
   return (
     <div className="page wide board-view">
-      <StoryFilters project={project} filters={filters} shown={matching.length} total={total} statuses={FILTER_STATUSES}>
+      <StoryFilters project={project} filters={filters} shown={shown.length} total={total} statuses={FILTER_STATUSES}>
+        {group !== "status" ? (
+          // By status the Done column carries this; otherwise there is no such column to put it on.
+          <label className="row small text-2 nowrap">
+            Done
+            <DonePeriodSelect period={period} />
+          </label>
+        ) : null}
         <label className="row small text-2 nowrap">
           Group by
           <select className="select" value={group} onChange={(e) => setQuery({ group: e.target.value === "status" ? null : e.target.value })} data-testid="group-by">
@@ -242,8 +243,10 @@ export function Board({ project, query }: { project: ProjectExport; query: Recor
         </Empty>
       ) : matching.length === 0 ? (
         <NoMatch filters={filters} />
+      ) : groups.length === 0 ? (
+        <Empty>Every story that matches was done before the {DONE_PERIOD_LABEL[period].toLowerCase()}. Widen "Done" to see them.</Empty>
       ) : (
-        <Columns groups={groups} project={project} nowMs={nowMs} flash={flash.project} viewAs={viewAs} doneOpen={query.done === "1" || doneLocked} doneLocked={doneLocked} />
+        <Columns groups={groups} project={project} nowMs={nowMs} flash={flash.project} viewAs={viewAs} period={period} earlier={matching.length - shown.length} />
       )}
     </div>
   );

@@ -1,10 +1,13 @@
 import type { DiscoveryExport, ProjectExport, StoryExport } from "@pf/schema";
 import { useEffect, useSyncExternalStore } from "react";
 import { diffProjects, diffStories, emptyProjectChanges, isEmptyChanges, type ProjectChanges, type StoryChanges } from "./model/diff.ts";
+import { usePrefs } from "./prefs.ts";
 
 export interface Config {
   data: string;
   events: string | null;
+  /** The driver this site is served for: `pf serve` names the driver of the machine it runs on. A plain file host names none. */
+  driver?: string | null;
 }
 
 export type Feed = "connecting" | "live" | "polling";
@@ -25,6 +28,8 @@ export interface Snapshot {
   error: string | null;
   feed: Feed;
   hasFeed: boolean;
+  /** The driver the site is served for, when the server names one. */
+  me: string | null;
   flash: Flash;
 }
 
@@ -49,6 +54,7 @@ export class DataStore {
     error: null,
     feed: "connecting",
     hasFeed: false,
+    me: null,
     flash: noFlash(),
   };
   private listeners = new Set<() => void>();
@@ -84,7 +90,7 @@ export class DataStore {
       const config = (await res.json()) as Config;
       this.config = config;
       this.base = new URL(config.data, document.baseURI).href;
-      this.set({ hasFeed: config.events !== null });
+      this.set({ hasFeed: config.events !== null, me: config.driver ?? null });
     } catch (e) {
       this.set({ error: e instanceof Error ? e.message : String(e) });
       return;
@@ -245,6 +251,13 @@ export const store = new DataStore();
 
 export function useData(): Snapshot {
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
+}
+
+/** The driver whose work comes first and is marked: the one the site is served for, unless the reader chose the team view. */
+export function useViewAs(): string | null {
+  const { me } = useData();
+  const { view } = usePrefs();
+  return view === "me" ? me : null;
 }
 
 export function useStory(id: string): { story: StoryExport | undefined; error: string | undefined } {

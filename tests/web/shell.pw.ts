@@ -54,15 +54,26 @@ test("the story panel opens as a page", async ({ page }) => {
   await expect(page.getByTestId("story-view")).toBeVisible();
 });
 
-test("the theme and the driver to view as are kept in the browser", async ({ page }) => {
+test("the view is the driver's own by default, with the team view as the other choice; it and the theme are kept in the browser", async ({ page }) => {
   await page.goto(url());
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByTestId("view-as").selectOption("kevin@acme.com");
+
+  // pf serve says who the driver of this machine is; their work is marked unless the team view is picked.
+  const viewAs = page.getByTestId("view-as");
+  await expect(viewAs).toHaveAttribute("data-view", "me");
+  await expect(viewAs.getByRole("button")).toHaveText(["KEkevin@acme.com", "Team"]);
+  await expect(viewAs.getByRole("button", { name: "kevin@acme.com" })).toHaveAttribute("aria-pressed", "true");
+  const mine = page.getByTestId(`active-assignment-${S.progress}-t2`).locator(".avatar");
+  await expect(mine).toHaveClass(/\bme\b/);
   await shot(page, "overview-dark");
+
+  await viewAs.getByRole("button", { name: "Team" }).click();
+  await expect(viewAs).toHaveAttribute("data-view", "team");
+  await expect(mine).not.toHaveClass(/\bme\b/);
 
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByTestId("view-as")).toHaveValue("kevin@acme.com");
+  await expect(page.getByTestId("view-as")).toHaveAttribute("data-view", "team");
 });

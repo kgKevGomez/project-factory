@@ -3,10 +3,11 @@ import { Fragment, type ReactNode } from "react";
 import { useNow } from "../clock.ts";
 import { useData } from "../data.ts";
 import { Icon } from "../icons.tsx";
+import { readyPrompt } from "../model/attention.ts";
 import { backlogSections, pickUpPrompt, type BacklogRow } from "../model/backlog.ts";
 import { BACKLOG_STATUSES, activeFilterCount, filtersFromQuery, inBacklog, matchesFilters, type BacklogStatus } from "../model/filters.ts";
 import { closedTasks } from "../model/graph.ts";
-import { CopyCommand, CopyPrompt, Empty, Priority, StatusDot, StoryId, StoryLink, flashClass, statusLabel } from "../ui.tsx";
+import { CopyPrompt, Empty, Priority, StatusDot, StoryId, StoryLink, flashClass, statusLabel } from "../ui.tsx";
 import { NoMatch, StoryFilters } from "./StoryFilters.tsx";
 import "./backlog.css";
 
@@ -91,9 +92,8 @@ function Row({ row, status, feature, flash }: { row: BacklogRow; status: Backlog
   const questions = story.open_questions > 0 ? <Note icon="question">{plural(story.open_questions, "open question", "open questions")}</Note> : null;
   const planned = <Note>{story.tasks.length === 0 ? "No tasks planned" : `${plural(story.tasks.length, "task", "tasks")} planned`}</Note>;
   const startable = story.tasks.filter((t) => t.ready_to_start).length;
-  // Marking a story ready is the driver's step, so it is a command; starting work is a line for the agent, which runs pf itself.
-  const ready = status === "draft" && unmet.length === 0 ? `pf story ready ${story.id}` : null;
-  const pickUp = status === "ready" ? pickUpPrompt(story) : null;
+  // The driver decides; the agent runs pf. So both steps are a line for the agent, not a command.
+  const prompt = status === "draft" ? (unmet.length === 0 ? readyPrompt(story.id) : null) : status === "ready" ? pickUpPrompt(story) : null;
   return (
     <li className={`bl-row${flashClass(flash)}`} data-testid={`backlog-row-${story.id}`}>
       <div className="bl-line">
@@ -136,10 +136,9 @@ function Row({ row, status, feature, flash }: { row: BacklogRow; status: Backlog
             {questions}
           </>
         )}
-        {ready || pickUp ? (
+        {prompt ? (
           <span className="push bl-cmd">
-            {ready ? <CopyCommand command={ready} label="Run" /> : null}
-            {pickUp ? <CopyPrompt text={pickUp} /> : null}
+            <CopyPrompt text={prompt} />
           </span>
         ) : null}
       </div>

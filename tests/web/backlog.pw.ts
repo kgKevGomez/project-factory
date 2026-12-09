@@ -15,14 +15,14 @@ test("the Backlog says what each draft still needs, what blocked stories wait on
   await expect(page.getByTestId("nav-backlog")).toContainText("5");
   await expect(page.getByTestId("stories-count")).toHaveText("5 of 5 stories");
 
-  // Drafts: the one that meets the Definition of Ready comes first and carries the command that marks it ready.
+  // Drafts: the one that meets the Definition of Ready comes first and carries the line that has an agent mark it ready.
   await expect(section(page, "draft")).toContainText("1 of 2 meets the Definition of Ready");
   expect(await rowIds(page, "draft")).toEqual([S.draft, S.draftNoAcs]);
   await expect(row(page, S.draft)).toContainText("Meets the Definition of Ready");
-  await expect(row(page, S.draft)).toContainText(`pf story ready ${S.draft}`);
+  await expect(row(page, S.draft)).toContainText(`Mark story ${S.draft} as ready.`);
   await expect(row(page, S.draftNoAcs)).toContainText("At least one acceptance criterion");
   await expect(row(page, S.draftNoAcs)).toContainText("1 open question");
-  await expect(row(page, S.draftNoAcs)).not.toContainText("pf story ready");
+  await expect(row(page, S.draftNoAcs)).not.toContainText("Tell your agent");
   await expect(row(page, S.draftNoAcs)).toContainText("Once ready, blocked by");
   await expect(row(page, S.draftNoAcs).getByTestId(`ahead-${S.review}`)).toContainText("In review, 1 of 2 tasks closed");
 
@@ -85,9 +85,9 @@ test("every control of the Backlog works: search, filters, copy, and the links t
   await expect(rows(page)).toHaveCount(5);
 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await row(page, S.draft).getByRole("button", { name: /Copy the command/ }).click();
+  await row(page, S.draft).getByRole("button", { name: /Copy the line for the agent/ }).click();
   await expect(row(page, S.draft)).toContainText("copied");
-  expect(await page.evaluate("navigator.clipboard.readText()")).toBe(`pf story ready ${S.draft}`);
+  expect(await page.evaluate("navigator.clipboard.readText()")).toBe(`Mark story ${S.draft} as ready.`);
   await row(page, S.ready).getByRole("button", { name: /Copy the line for the agent/ }).click();
   await expect(row(page, S.ready)).toContainText("copied");
   expect(await page.evaluate("navigator.clipboard.readText()")).toBe(`Work on task ${S.ready}/t1.`);

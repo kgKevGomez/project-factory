@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildSample } from "../sample/index.ts";
-import { NO_FILTERS, byPriority, groupByFromQuery, groupStories, filterOptions, filtersFromQuery, filtersToQuery, inBacklog, matchesFilters, onBoard, storyView, type Filters } from "./filters.ts";
+import { NO_FILTERS, byPriority, doneWithin, donePeriodFromQuery, groupByFromQuery, groupStories, filterOptions, filtersFromQuery, filtersToQuery, inBacklog, matchesFilters, onBoard, storyView, type Filters } from "./filters.ts";
 
 const AT = new Date("2026-12-09T12:00:00Z");
 const NOW = AT.getTime();
@@ -9,6 +9,25 @@ const { project } = buildSample(AT);
 function ids(f: Partial<Filters>, now = NOW): string[] {
   return project.stories.filter((s) => matchesFilters(s, project.assignments, { ...NO_FILTERS, ...f }, now)).map((s) => s.id).sort();
 }
+
+test("the period for done stories leaves out only stories signed off before it began", () => {
+  const day = 24 * 3600 * 1000;
+  const done = (daysAgo: number) => ({ status: "done" as const, done_at: new Date(NOW - daysAgo * day).toISOString() });
+  expect(doneWithin(done(13), "2w", NOW)).toBe(true);
+  expect(doneWithin(done(15), "2w", NOW)).toBe(false);
+  expect(doneWithin(done(15), "30d", NOW)).toBe(true);
+  expect(doneWithin(done(31), "30d", NOW)).toBe(false);
+  expect(doneWithin(done(89), "3m", NOW)).toBe(true);
+  expect(doneWithin(done(91), "3m", NOW)).toBe(false);
+  expect(doneWithin(done(4000), "all", NOW)).toBe(true);
+  // Work that is not done is never left out, whatever its dates.
+  expect(doneWithin({ status: "in_review", done_at: null }, "2w", NOW)).toBe(true);
+  expect(donePeriodFromQuery(undefined)).toBe("2w");
+  expect(donePeriodFromQuery("3m")).toBe("3m");
+  expect(donePeriodFromQuery("1")).toBe("2w");
+  // The sample signs stories off 2 and 12 days ago: both are within two weeks.
+  expect(project.stories.filter((s) => s.status === "done").every((s) => s.done_at !== null && doneWithin(s, "2w", NOW))).toBe(true);
+});
 
 test("cancelled stories are hidden unless the status filter asks for them", () => {
   expect(ids({})).not.toContain("s-ca0a");

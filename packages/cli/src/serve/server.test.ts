@@ -34,7 +34,7 @@ async function openClone(remote: string, cache: string): Promise<Factory> {
 async function serve(root: string, remote: string, intervalSeconds: number): Promise<{ server: RunningServer; factory: Factory; logs: string[] }> {
   const factory = await openClone(remote, join(root, "serve-cache"));
   const logs: string[] = [];
-  const server = await startServer({ factory, port: 0, intervalSeconds, log: (l) => logs.push(l) });
+  const server = await startServer({ factory, driver: "kevin@acme.com", port: 0, intervalSeconds, log: (l) => logs.push(l) });
   cleanup.push(() => server.stop());
   return { server, factory, logs };
 }
@@ -71,7 +71,7 @@ test("serves config and the in-memory export, and pushes a change event when ano
   const { server } = await serve(root, remote, 0.3);
 
   const config = await fetch(`${server.url}/config.json`);
-  expect(await config.json()).toEqual({ data: "/data/", events: "/events" });
+  expect(await config.json()).toEqual({ data: "/data/", events: "/events", driver: "kevin@acme.com" });
 
   const res = await fetch(`${server.url}/data/project.json`);
   expect(res.headers.get("content-type")).toContain("application/json");
@@ -116,7 +116,7 @@ test("a change made inside the managed clone by another process shows up without
     loads++;
     return load();
   };
-  const server = await startServer({ factory, port: 0, intervalSeconds: 3600, log: () => {} });
+  const server = await startServer({ factory, driver: "kevin@acme.com", port: 0, intervalSeconds: 3600, log: () => {} });
   cleanup.push(() => server.stop());
   expect(loads).toBe(1);
   await Bun.sleep(2500);

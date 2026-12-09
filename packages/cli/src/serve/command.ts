@@ -39,7 +39,7 @@ export function registerServe(program: Command): void {
         throw new CliError(err instanceof Error ? err.message : String(err));
       });
       const ctx = await openContext();
-      const server = await startServer({ factory: ctx.factory, port, intervalSeconds, log: (line) => console.error(line) });
+      const server = await startServer({ factory: ctx.factory, driver: ctx.driver, port, intervalSeconds, log: (line) => console.error(line) });
       print({ url: server.url, port: server.port }, `pf serve: ${server.url}`);
       if (opts.open) openBrowser(server.url);
       await new Promise<void>((resolve) => {

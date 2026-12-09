@@ -13,6 +13,11 @@ export interface AttentionAction {
   text: string;
 }
 
+/** Marking a story ready is the driver's call; the agent runs the step when told to. */
+export function readyPrompt(story: string): string {
+  return `Mark story ${story} as ready.`;
+}
+
 /** What a driver tells an agent to have it take a task; the agent starts it through `pf` before touching code. */
 export function startPrompt(story: string, task: string): string {
   return `Work on task ${story}/${task}.`;

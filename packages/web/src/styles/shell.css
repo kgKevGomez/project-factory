@@ -40,9 +40,7 @@
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
 .search-trigger { display: flex; align-items: center; gap: var(--sp-2); width: 240px; height: var(--ctl-h); padding: 0 var(--sp-2) 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--muted); text-align: left; }
 .search-trigger:hover { border-color: var(--border-strong); color: var(--text-2); }
-.view-as { position: relative; display: inline-flex; align-items: center; }
-.view-as .icon { position: absolute; left: var(--sp-2); color: var(--muted); pointer-events: none; }
-.view-as .select { padding-left: var(--sp-6); }
+.view-as .segmented button { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 220px; }
 .shell-banner { padding: var(--sp-3) var(--sp-6) 0; }
 .content { flex: 1 1 auto; min-width: 0; }
 

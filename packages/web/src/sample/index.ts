@@ -935,6 +935,7 @@ export function buildSample(at: Date): ExportBundle {
       session_count: sessions.length,
       active_seconds,
       friction,
+      done_at: s.signoffMinAgo === undefined ? null : iso(s.signoffMinAgo),
       last_activity,
       tasks: taskSummaries,
     });

@@ -132,6 +132,8 @@ export const StorySummary = T.Object(
     session_count: Count,
     active_seconds: Count,
     friction: Friction,
+    /** When the story was signed off; null until then. */
+    done_at: Nullable(IsoDateTime),
     last_activity: Nullable(IsoDateTime),
     tasks: T.Array(TaskSummary),
   },

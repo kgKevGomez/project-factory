@@ -471,7 +471,7 @@ dist/
 
 Features in `project.json`: ID, title and target date, sorted by target date (none last), then title. Their state and progress are not exported; readers derive them from the story summaries.
 
-Story summary in `project.json`: ID, title, Feature (an ID or null), priority, derived status, `depends_on`, the dependencies that are not done yet, AC states, the Definition of Ready checks, total tokens, session count, active time, friction totals, last activity, and one line per task (ID, title, status, `blocked_by`, repo, impacted areas, assignment driver, model and expiry, PR URLs and states). The Board, Backlog, dependency and overview views need no other file.
+Story summary in `project.json`: ID, title, Feature (an ID or null), priority, derived status, `depends_on`, the dependencies that are not done yet, AC states, the Definition of Ready checks, total tokens, session count, active time, friction totals, when it was signed off, last activity, and one line per task (ID, title, status, `blocked_by`, repo, impacted areas, assignment driver, model and expiry, PR URLs and states). The Board, Backlog, dependency and overview views need no other file.
 
 Activity in `project.json`: the last 200 project factory commits (time, author, subject).
 
@@ -491,7 +491,7 @@ Publishing is not part of the first version. Later, a pipeline can run `pf expor
 ### 13.1 Shape
 
 - A static site: HTML, JavaScript and CSS, with no data inside it and no backend of its own. Every change to the project still goes through git.
-- At start it reads `config.json` next to `index.html`: the address of the export, and optionally the address of a change feed. The same build therefore works on localhost and on any static host.
+- At start it reads `config.json` next to `index.html`: the address of the export, optionally the address of a change feed, and optionally the driver the site is served for. The same build therefore works on localhost and on any static host. `pf serve` names the driver of the machine it runs on.
 - For now it runs locally. `pf serve` starts a small server bound to localhost that serves the site (embedded in the `pf` binary), the export (built in memory, never written to disk) and a change feed.
 - Hash routes (`#/board`), so every view, filter and story can be linked.
 - Built with React and Vite. Story and task bodies are rendered from Markdown with raw HTML disabled.
@@ -517,7 +517,7 @@ Every view sits in the same frame:
 - **Sidebar.** The six views, with a count on Overview (what needs attention), on Board (its stories that are not done) and on Backlog (its stories). Below: whether the change feed is live, the time of the data, and the theme switch.
 - **Top bar.** The name of the view, the search, and "View as".
 - **Search (command palette).** Opened from the top bar, with Cmd+K or Ctrl+K, or with `/`. It jumps to a view, a story, a Feature, a task, a driver (the stories that driver holds) or a discovery record.
-- **View as.** The reader picks a driver; that driver's work then comes first in lists and is marked. The site has no login, so this is a preference kept in the browser and nothing more.
+- **View as.** Two choices: the reader's own view, which is the default, and the team view. In their own view the reader's work comes first in lists and is marked; in the team view nobody's does. The reader is the driver `pf serve` runs as; a site that names no driver shows only the team view. The choice is kept in the browser.
 - **Story side panel.** A link to a story or task opens it in a panel over the current view, so the view and its filters stay as they are. The address names the story (`?story=<id>&task=<task>`), so it can be shared; the panel can be opened as a page.
 
 ### 13.4 Views
@@ -551,8 +551,8 @@ Every view sits in the same frame:
 - **Recent activity**: the project factory's commits, grouped by day, with repeats merged.
 
 **Board.** The stories that can be picked up or have been, in the columns Ready, In progress, In review and Done. Drafts and blocked stories are in the Backlog, not here. A ready story is in both: it is where the Backlog ends and the Board begins.
-- Done is collapsed to a slim column with its count and opens on request, so finished work stays out of the way.
-- The board can also be grouped by Feature, priority, repo or driver. Each card then says its status, and done stories sit under a toggle at the end of their group.
+- The Done column shows the stories signed off within a period picked in its head: the last 2 weeks (the default), the last 30 days, the last 3 months, or all time. It says how many were done earlier. The period is part of the address.
+- The board can also be grouped by Feature, priority, repo or driver. Each card then says its status, done stories come last in their group, and the period for done stories is picked next to the grouping.
 - Cancelled stories are hidden unless the status filter asks for them.
 
 Each card shows:
@@ -565,7 +565,7 @@ Each card shows:
 One search field, and filters added from a menu: status, Feature, repo, impacted area, driver, priority, "has an inactive assignment", "has unverified ACs".
 
 **Backlog.** What it takes to get each story to the point where it can be picked up. One list in three sections, each ordered by how close its stories are to that point:
-- **Draft**: the stories that meet the Definition of Ready first. Each row names the checks it does not meet yet, its open questions and whether tasks are planned; one that meets them all carries the command that marks it ready (`pf story ready <story>`). A draft that depends on unfinished stories says what it will be blocked by once ready.
+- **Draft**: the stories that meet the Definition of Ready first. Each row names the checks it does not meet yet, its open questions and whether tasks are planned; one that meets them all carries the line to give an agent to mark it ready ("Mark story s-5e05 as ready."). A draft that depends on unfinished stories says what it will be blocked by once ready.
 - **Blocked**: ready stories that wait on other work, the one with the least work ahead first. Each row names every unfinished story ahead of it, directly or through another story, in the order they have to finish, with each one's status and, when it is under way, how many of its tasks are closed.
 - **Ready**: by priority, each with how many tasks are ready to start and the line to give an agent to start the first ("Work on task s-6f06/t1.").
 

@@ -225,3 +225,20 @@ export function filterOptions(project: ProjectExport): FilterOptions {
 export function byPriority(a: StorySummary, b: StorySummary): number {
   return a.priority - b.priority || a.id.localeCompare(b.id);
 }
+
+/** How far back the Board shows done stories, so finished work does not pile up on it. */
+export const DONE_PERIODS = ["2w", "30d", "3m", "all"] as const;
+export type DonePeriod = (typeof DONE_PERIODS)[number];
+
+export const DONE_PERIOD_LABEL: Record<DonePeriod, string> = { "2w": "Last 2 weeks", "30d": "Last 30 days", "3m": "Last 3 months", all: "All time" };
+const DONE_PERIOD_DAYS: Record<Exclude<DonePeriod, "all">, number> = { "2w": 14, "30d": 30, "3m": 90 };
+
+export function donePeriodFromQuery(value: string | undefined): DonePeriod {
+  return DONE_PERIODS.find((p) => p === value) ?? "2w";
+}
+
+/** False only for a done story signed off before the period began. */
+export function doneWithin(story: Pick<StorySummary, "status" | "done_at">, period: DonePeriod, nowMs: number): boolean {
+  if (story.status !== "done" || period === "all" || story.done_at === null) return true;
+  return Date.parse(story.done_at) >= nowMs - DONE_PERIOD_DAYS[period] * 24 * 3600 * 1000;
+}
