@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Factory, loadState, startAssignment, writeEvidence, writeTask } from "@pf/core";
 import { DiscoveryExport, ProjectExport, StoryExport, check } from "@pf/schema";
 import type { FactoryState } from "@pf/schema";
-import { AGENT_INSTRUCTIONS } from "../instructions/agent.ts";
+import { AGENT_INSTRUCTIONS, SKILL_BODY } from "../instructions/agent.ts";
 import { PF_VERIFY_WORKFLOW } from "../instructions/pf-verify.ts";
 import { type World, items, makeWorld, must, str } from "./testkit-setup.ts";
 
@@ -57,12 +57,20 @@ describe("init and link", () => {
     expect(link).toContain("repo: api");
     expect(link).toContain(w.remote);
     const agents = await readFile(join(repo, "AGENTS.md"), "utf8");
-    for (const literal of ["pf tasks --ready-to-start", "pf start", "--accept-overlap", "pf plan attach", "pf pr link", "pf evidence add", "pf finish --outcome"]) {
-      expect(agents).toContain(literal);
-    }
+    expect(agents).toContain(AGENT_INSTRUCTIONS.trimEnd());
+    expect(agents).toContain("`pf` skill in a separate agent context");
+    // The commands live in the skill, so they stay out of the context that does the task.
+    expect(agents).not.toContain("pf evidence add");
     const skill = await readFile(join(repo, ".agents", "skills", "pf", "SKILL.md"), "utf8");
-    expect(skill).toMatch(/^---\nname: pf\ndescription: /);
-    expect(skill).toContain(AGENT_INSTRUCTIONS);
+    expect(skill).toMatch(/^---\nname: pf\ndescription: ".+"\ncontext: fork\nbackground: false\n---\n/);
+    expect(skill).toContain(SKILL_BODY);
+    for (const literal of ["pf tasks --ready-to-start", "pf start", "--accept-overlap", "--take-over", "pf plan attach", "pf pr link", "pf evidence add", "pf finish --outcome"]) {
+      expect(skill).toContain(literal);
+    }
+    // Every request the AGENTS.md block tells the agent to send has a step in the skill.
+    const requests = [...agents.matchAll(/`(next|start|plan|pr|evidence|finish)\b/g)].map((m) => m[1]);
+    expect(new Set(requests)).toEqual(new Set(["next", "start", "plan", "pr", "evidence", "finish"]));
+    for (const step of new Set(requests)) expect(skill).toMatch(new RegExp(`^### ${step}\\b`, "m"));
     expect(await readlink(join(repo, ".claude", "skills", "pf"))).toBe(join("..", "..", ".agents", "skills", "pf"));
     expect(await readFile(join(repo, ".claude", "skills", "pf", "SKILL.md"), "utf8")).toBe(skill);
     expect(await readFile(join(repo, ".github", "workflows", "pf-verify.yml"), "utf8")).toBe(PF_VERIFY_WORKFLOW);
@@ -79,7 +87,7 @@ describe("init and link", () => {
     expect(after).toContain("## Tail\n\nKeep me.");
     expect(after).not.toContain("STALE TEXT");
     expect(after.split("<!-- pf:begin -->")).toHaveLength(2);
-    expect(after).toContain("pf finish --outcome");
+    expect(after).toContain(AGENT_INSTRUCTIONS.trimEnd());
     const relinked = await readFile(join(repo, ".pf.yml"), "utf8");
     expect(relinked).toContain("command: bun test");
     expect(verify).toHaveLength(1);
@@ -97,7 +105,7 @@ describe("init and link", () => {
     await writeFile(join(old, "SKILL.md"), "an older copy written as a real directory\n");
     await w.run(["link", "--repo", "api", "--factory", w.remote], { cwd: withClaude });
     expect((await lstat(old)).isSymbolicLink()).toBe(true);
-    expect(await readFile(join(old, "SKILL.md"), "utf8")).toContain(AGENT_INSTRUCTIONS);
+    expect(await readFile(join(old, "SKILL.md"), "utf8")).toContain(SKILL_BODY);
   });
 
   test("the CI template on disk is the embedded text", async () => {

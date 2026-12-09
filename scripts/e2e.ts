@@ -172,7 +172,9 @@ await step("pf link in each driver's code repo", async () => {
     const r = await pf(d, 1, ["link", "--repo", "api", "--factory", remote]);
     expectExit(r, 0, `link (${d.name})`);
     const agents = await readFile(join(d.code, "AGENTS.md"), "utf8");
-    check(agents.includes("pf tasks --ready-to-start") && agents.includes("--accept-overlap"), "AGENTS.md carries the agent instructions");
+    check(agents.includes("`pf` skill in a separate agent context"), "AGENTS.md tells the agent to hand pf steps to the skill");
+    const skill = await readFile(join(d.code, ".agents", "skills", "pf", "SKILL.md"), "utf8");
+    check(skill.includes("pf tasks --ready-to-start") && skill.includes("--accept-overlap"), "the pf skill carries the commands");
     check((await readFile(join(d.code, ".pf.yml"), "utf8")).includes("repo: api"), ".pf.yml written");
   }
 });

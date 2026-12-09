@@ -6,7 +6,7 @@ import { CodeRepoLink, check } from "@pf/schema";
 import type { Command } from "commander";
 import { parse as parseYaml, stringify } from "yaml";
 import { currentBinding, worktreeRoot } from "../context.ts";
-import { AGENT_INSTRUCTIONS, SKILL_DESCRIPTION } from "../instructions/agent.ts";
+import { AGENT_INSTRUCTIONS, SKILL_BODY, SKILL_DESCRIPTION, SKILL_FORK_FRONT_MATTER } from "../instructions/agent.ts";
 import { PF_VERIFY_WORKFLOW } from "../instructions/pf-verify.ts";
 import { CliError, EXIT, print, table } from "../output.ts";
 
@@ -36,7 +36,7 @@ function withInstructionBlock(existing: string | null): string {
 }
 
 function skillFile(): string {
-  return `---\nname: pf\ndescription: ${JSON.stringify(SKILL_DESCRIPTION)}\n---\n\n${AGENT_INSTRUCTIONS}`;
+  return `---\nname: pf\ndescription: ${JSON.stringify(SKILL_DESCRIPTION)}\n${SKILL_FORK_FRONT_MATTER}\n---\n\n${SKILL_BODY}`;
 }
 
 /** The existing `.pf.yml` as a mapping, so fields pf does not set (the `verify` list) survive. */
