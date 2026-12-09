@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { Factory, driverIdentity, git, initFactory, publishFactory, readAssignment, resolveFactoryRemote } from "@pf/core";
 import { CodeRepoLink, check } from "@pf/schema";
@@ -73,10 +73,18 @@ async function link(opts: LinkOptions): Promise<string[]> {
   await write(agentsPath, withInstructionBlock(await readIfExists(agentsPath)));
   files.push(agentsPath);
 
+  // .agents/skills is the folder the Agent Skills convention shares between coding tools.
+  const skillPath = join(root, ".agents", "skills", "pf", "SKILL.md");
+  await write(skillPath, skillFile());
+  files.push(skillPath);
+
+  // Claude Code only reads .claude/skills, so it gets a link to the same folder rather than a second copy.
   if (opts.claudeSkill || existsSync(join(root, ".claude"))) {
-    const skillPath = join(root, ".claude", "skills", "pf", "SKILL.md");
-    await write(skillPath, skillFile());
-    files.push(skillPath);
+    const claudeLink = join(root, ".claude", "skills", "pf");
+    await mkdir(dirname(claudeLink), { recursive: true });
+    await rm(claudeLink, { recursive: true, force: true });
+    await symlink(join("..", "..", ".agents", "skills", "pf"), claudeLink, "dir");
+    files.push(claudeLink);
   }
   if (opts.ci) {
     const workflowPath = join(root, ".github", "workflows", "pf-verify.yml");
@@ -174,7 +182,7 @@ export function registerSetup(program: Command): void {
     .description("Link this code repo to a project factory and install the agent instructions.")
     .requiredOption("--repo <name>", "this repo's name in factory.yml")
     .option("--factory <url>", "project factory remote URL (default: PF_FACTORY)")
-    .option("--claude-skill", "also install the Claude skill in .claude/skills/pf")
+    .option("--claude-skill", "also link the skill into .claude/skills/pf for Claude Code")
     .option("--ci", "also install the post-merge verification workflow in .github/workflows")
     .action(async (opts: LinkOptions) => {
       const files = await link(opts);

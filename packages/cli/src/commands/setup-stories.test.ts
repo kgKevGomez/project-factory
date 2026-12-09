@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, readlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Factory, loadState, startAssignment, writeEvidence, writeTask } from "@pf/core";
 import { DiscoveryExport, ProjectExport, StoryExport, check } from "@pf/schema";
@@ -47,11 +47,11 @@ describe("init and link", () => {
     expect((await state()).config.project).toBe("Demo");
   });
 
-  test("link writes .pf.yml, AGENTS.md and the Claude skill, and replaces only its own block", async () => {
+  test("link writes .pf.yml, AGENTS.md and the skill, and replaces only its own block", async () => {
     const repo = await codeRepo("api");
     const first = await w.run(["link", "--repo", "api", "--factory", w.remote, "--claude-skill", "--ci"], { cwd: repo });
     expect(first.code).toBe(0);
-    expect(items(first.json, "files")).toEqual([".pf.yml", "AGENTS.md", ".claude/skills/pf/SKILL.md", ".github/workflows/pf-verify.yml"]);
+    expect(items(first.json, "files")).toEqual([".pf.yml", "AGENTS.md", ".agents/skills/pf/SKILL.md", ".claude/skills/pf", ".github/workflows/pf-verify.yml"]);
 
     const link = await readFile(join(repo, ".pf.yml"), "utf8");
     expect(link).toContain("repo: api");
@@ -60,9 +60,11 @@ describe("init and link", () => {
     for (const literal of ["pf tasks --ready-to-start", "pf start", "--accept-overlap", "pf plan attach", "pf pr link", "pf evidence add", "pf finish --outcome"]) {
       expect(agents).toContain(literal);
     }
-    const skill = await readFile(join(repo, ".claude", "skills", "pf", "SKILL.md"), "utf8");
+    const skill = await readFile(join(repo, ".agents", "skills", "pf", "SKILL.md"), "utf8");
     expect(skill).toMatch(/^---\nname: pf\ndescription: /);
     expect(skill).toContain(AGENT_INSTRUCTIONS);
+    expect(await readlink(join(repo, ".claude", "skills", "pf"))).toBe(join("..", "..", ".agents", "skills", "pf"));
+    expect(await readFile(join(repo, ".claude", "skills", "pf", "SKILL.md"), "utf8")).toBe(skill);
     expect(await readFile(join(repo, ".github", "workflows", "pf-verify.yml"), "utf8")).toBe(PF_VERIFY_WORKFLOW);
 
     const verify = [{ story: "s-1234", ac: "ac-1", command: "bun test" }];
@@ -83,14 +85,19 @@ describe("init and link", () => {
     expect(verify).toHaveLength(1);
   });
 
-  test("link without --claude-skill writes the skill only when .claude exists", async () => {
+  test("link always writes the skill to .agents/skills and links it for Claude Code only when asked or when .claude exists", async () => {
     const plain = await codeRepo("plain");
     await w.run(["link", "--repo", "api", "--factory", w.remote], { cwd: plain });
+    expect(existsSync(join(plain, ".agents", "skills", "pf", "SKILL.md"))).toBe(true);
     expect(existsSync(join(plain, ".claude"))).toBe(false);
+
     const withClaude = await codeRepo("claude");
-    await mkdir(join(withClaude, ".claude"));
+    const old = join(withClaude, ".claude", "skills", "pf");
+    await mkdir(old, { recursive: true });
+    await writeFile(join(old, "SKILL.md"), "an older copy written as a real directory\n");
     await w.run(["link", "--repo", "api", "--factory", w.remote], { cwd: withClaude });
-    expect(existsSync(join(withClaude, ".claude", "skills", "pf", "SKILL.md"))).toBe(true);
+    expect((await lstat(old)).isSymbolicLink()).toBe(true);
+    expect(await readFile(join(old, "SKILL.md"), "utf8")).toContain(AGENT_INSTRUCTIONS);
   });
 
   test("the CI template on disk is the embedded text", async () => {

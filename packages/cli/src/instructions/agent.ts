@@ -1,8 +1,8 @@
-/** Instructions `pf link` installs for coding agents, in AGENTS.md and in the Claude skill. */
+/** Instructions `pf link` installs for coding agents, in AGENTS.md and as the `pf` skill. */
 export const AGENT_INSTRUCTIONS_TITLE = "Working with pf (project factory)";
 
 export const SKILL_DESCRIPTION =
-  "Take a task from the project factory with pf: start it, attach the plan, link the pull request, report evidence for each acceptance criterion, and finish with session notes.";
+  "Take and finish tasks tracked in the project factory with the pf command line. Use before changing any code in this repository, when picking the next task, and when stopping work: start the task, attach the plan, link the pull request, report evidence for each acceptance criterion, and finish with session notes.";
 
 export const AGENT_INSTRUCTIONS = `## ${AGENT_INSTRUCTIONS_TITLE}
 

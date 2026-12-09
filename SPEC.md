@@ -397,9 +397,15 @@ All commands accept `--json`.
 
 A task is ready to start when its story is ready and not blocked, no task it is blocked by is still open, nobody is assigned to it, and it is not closed. `tasks` only lists; `start` is what takes a task.
 
-`link` installs a short instruction file for agents (as a skill where the coding tool supports skills, otherwise a block in `AGENTS.md`). It tells the agent to use the task it was given or pick the first from `tasks --ready-to-start`, `start` before touching code, to stop and ask the driver when `start` reports an overlap, `plan attach` before implementing, `pr link` and `evidence add` when done, and `finish` with session notes.
+`link` installs the instructions for agents in the code repo, in two places:
+- as a skill at `.agents/skills/pf/SKILL.md`, the folder the Agent Skills convention shares between coding tools;
+- as a block in `AGENTS.md`, which most coding tools load into every session.
 
-`link --claude-skill` also writes the instructions as a Claude Code skill, and `link --ci` adds a workflow to the code repo that runs `pf evidence verify` after each merge. That command runs the commands listed under `verify` in `.pf.yml` (one per story and AC) and writes verified evidence for those that pass.
+Claude Code reads skills only from `.claude/skills/`, so `link --claude-skill` (or any repo that already has a `.claude/` folder) also gets `.claude/skills/pf` as a link to the same folder. There is one copy of the text.
+
+The instructions tell the agent to use the task it was given or pick the first from `tasks --ready-to-start`, `start` before touching code, to stop and ask the driver when `start` reports an overlap, `plan attach` before implementing, `pr link` and `evidence add` when done, and `finish` with session notes.
+
+`link --ci` adds a workflow to the code repo that runs `pf evidence verify` after each merge. That command runs the commands listed under `verify` in `.pf.yml` (one per story and AC) and writes verified evidence for those that pass.
 
 Exit codes: 0 success; 1 failure; 2 wrong usage; 3 the driver has to decide (an impacted-area overlap); 4 someone else holds the assignment; 5 this worktree's assignment is no longer held.
 
