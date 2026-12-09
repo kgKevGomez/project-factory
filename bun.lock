@@ -51,6 +51,7 @@
       "name": "@pf/web",
       "dependencies": {
         "@dagrejs/dagre": "^3.1.4",
+        "@fontsource-variable/inter": "^5.3.1",
         "@pf/schema": "workspace:*",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -68,6 +69,8 @@
     "@dagrejs/dagre": ["@dagrejs/dagre@3.1.4", "", { "dependencies": { "@dagrejs/graphlib": "4.0.8" } }, "sha512-tW3fsvXxSteGpBHgT/hqPxBxTibPw409mH97S6LzXe+ddak2/RtPtYkYPo5gfvzBtnjxrZnoh8ft62zA3LDAZQ=="],
 
     "@dagrejs/graphlib": ["@dagrejs/graphlib@4.0.8", "", {}, "sha512-B3G85dH8UebW+r2leKKmYp+YwzJnjCqT1eqDq04BtAbRa5ULgCQuVfsqEQsw+s4dvC01QEw9PE2QX1g7KWDATQ=="],
+
+    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.1", "", {}, "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.161.0", "", {}, "sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg=="],
 

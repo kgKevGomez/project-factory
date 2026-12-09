@@ -1,282 +1,445 @@
 import type { Evidence, ExportSession, ProjectExport, StoryExport, StorySummary } from "@pf/schema";
-import { useMemo } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useNow } from "../clock.ts";
 import { useData, useStory } from "../data.ts";
 import { commitUrl, isUrl } from "../model/links.ts";
-import { layoutTasks } from "../model/layout.ts";
-import { storyHref } from "../model/route.ts";
-import { ago, effectiveTaskStatus, formatClock, formatSeconds, formatTokens, isInactiveAt, type StoryTask } from "../model/time.ts";
-import { Chips, Countdown, Empty, Markdown, PrList, Section, StatusPill, Tokens, Who, WarnIcon, flashClass, statusLabel } from "../ui.tsx";
+import { FRICTION_KINDS, frictionTotal } from "../model/friction.ts";
+import { checkDetail, newest, splitEvidence } from "../model/story.ts";
+import { agoShort, effectiveTaskStatus, formatClock, formatSeconds, formatTokens, isInactiveAt, type StoryTask } from "../model/time.ts";
+import { setQuery, useStoryHref } from "../router.ts";
+import { Agent, Callout, Chips, Countdown, CopyCommand, Driver, Empty, Icon, Markdown, OutcomePill, Pill, Priority, PrList, Section, StatusDot, StatusPill, StoryLink, StoryId, Tabs, Tokens, Who, flashClass, type TabItem } from "../ui.tsx";
+import "./story.css";
 
-const STATE_LABEL = { none: "none", reported: "reported", verified: "verified" } as const;
+type TabId = "acceptance" | "tasks" | "sessions" | "timeline" | "text" | "discovery";
+const TAB_IDS: readonly TabId[] = ["acceptance", "tasks", "sessions", "timeline", "text", "discovery"];
 
-function Checklist({ title, items, testId }: { title: string; items: { label: string; passed: boolean }[]; testId: string }) {
+const stage = (e: Evidence) => (e.stage === "post_merge" ? "after merge" : "before merge");
+const kindLabel = (e: Evidence) => e.kind.replace("_", " ");
+
+/** The same story link, but landing on the Tasks tab. */
+function useTaskHref(): (id: string, task: string) => string {
+  const href = useStoryHref();
+  return (id, task) => {
+    const h = href(id, task);
+    const q = h.indexOf("?");
+    const params = new URLSearchParams(q === -1 ? "" : h.slice(q + 1));
+    params.set("tab", "tasks");
+    return `${q === -1 ? h : h.slice(0, q)}?${params.toString()}`;
+  };
+}
+
+// ---- header ----
+
+function Header({ summary, story, flashed }: { summary: StorySummary; story: StoryExport | undefined; flashed: boolean }) {
+  const blocking = new Set(summary.blocked_by_stories);
+  const n = summary.session_count;
+  const people: ReactNode[] = [];
+  if (story) {
+    people.push(<span key="by">Created by {story.author} on {story.created}</span>);
+    people.push(story.ready ? <span key="ready">Ready since {formatClock(story.ready.at).slice(0, 10)} ({story.ready.by})</span> : <span key="ready">Not ready yet</span>);
+    if (story.signoff) people.push(<span key="so">Signed off {formatClock(story.signoff.at).slice(0, 10)} ({story.signoff.by})</span>);
+    if (story.cancelled) people.push(<span key="ca">Cancelled {formatClock(story.cancelled.at).slice(0, 10)} ({story.cancelled.by})</span>);
+  }
+  if (summary.depends_on.length > 0) {
+    people.push(
+      <span key="deps">
+        Depends on{" "}
+        {summary.depends_on.map((d, i) => (
+          <Fragment key={d}>
+            {i > 0 ? ", " : null}
+            <StoryLink id={d} className="mono">{d}</StoryLink>
+            {blocking.has(d) ? <span className="sv-blocked" title="Not done yet, so it blocks this story">blocked</span> : null}
+          </Fragment>
+        ))}
+      </span>,
+    );
+  }
+  return (
+    <header className={`sv-head${flashClass(flashed)}`}>
+      <h1>{summary.title}</h1>
+      <div className="sv-meta">
+        <StoryId id={summary.id} />
+        <StatusPill status={summary.status} testId="story-status" />
+        <Priority value={summary.priority} />
+        <Chips items={summary.repos} />
+        <Tokens total={summary.tokens.total} className="text-2" />
+        <span className="text-2">
+          {n} {n === 1 ? "session" : "sessions"}, {formatSeconds(summary.active_seconds)} active
+        </span>
+      </div>
+      {people.length > 0 ? (
+        <div className="sv-meta sv-people muted small">
+          {people.map((p, i) => (
+            <Fragment key={i}>
+              {i > 0 ? <span aria-hidden="true">·</span> : null}
+              {p}
+            </Fragment>
+          ))}
+        </div>
+      ) : null}
+    </header>
+  );
+}
+
+// ---- definition of ready / done ----
+
+type Check = StoryExport["definition_of_done"][number];
+
+function ChecksStrip({ title, checks, story, testId }: { title: string; checks: readonly Check[]; story: StoryExport; testId: string }) {
+  const met = checks.filter((c) => c.passed).length;
   return (
     <section className="section" data-testid={testId}>
-      <h2>{title}</h2>
-      <ul className="checklist">
-        {items.map((c) => (
-          <li key={c.label} className={c.passed ? "pass" : "fail"} data-passed={c.passed ? "true" : "false"}>
-            <span className="mark" aria-hidden="true">{c.passed ? "ok" : "no"}</span>
-            <span>{c.label}</span>
-            <span className="sr">{c.passed ? "passed" : "failed"}</span>
-          </li>
+      <div className="section-head">
+        <h2 className="label">{title}</h2>
+        <span className="muted small num">{met} of {checks.length} met</span>
+      </div>
+      <div className="sv-strip">
+        {checks.map((c) => (
+          <div key={c.label} className="card sv-check" data-passed={c.passed ? "true" : "false"}>
+            <span className="medium sv-check-label">
+              <span className={`sv-mark${c.passed ? " tone-ok ok" : ""}`} aria-hidden="true">
+                {c.passed ? <Icon name="check" size={12} /> : null}
+              </span>
+              {c.label}
+            </span>
+            <span className="muted small">{checkDetail(c.label, story) ?? (c.passed ? "met" : "not yet")}</span>
+            <span className="sr">{c.passed ? "passed" : "not yet met"}</span>
+          </div>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }
 
-function EvidenceItem({ item, story }: { item: Evidence; story: StoryExport }) {
-  const commit = item.commit ? commitUrl(story, item.repo, item.commit) : null;
-  const producer = item.produced_by.type === "agent" ? `agent, session ${item.produced_by.session ?? "unknown"}` : `${item.produced_by.type}${item.produced_by.who ? ` (${item.produced_by.who})` : ""}`;
+function ReadyLine({ checks }: { checks: readonly Check[] }) {
+  const met = checks.filter((c) => c.passed).length;
   return (
-    <li className="evidence">
-      <div className="ev-head">
-        <span className="chip">{item.kind.replace("_", " ")}</span>
-        <span className="muted">{item.stage === "post_merge" ? "after merge" : "before merge"}</span>
-        <span className="muted">{producer}</span>
-        <span className="muted" title={item.created_at}>{formatClock(item.created_at)}</span>
-      </div>
-      <div>{item.statement}</div>
-      <div className="ev-links muted">
-        {item.commit ? (
-          commit ? (
-            <a href={commit} target="_blank" rel="noreferrer noopener" className="mono">
-              commit {item.commit}
-            </a>
-          ) : (
-            <span className="mono">commit {item.commit}</span>
-          )
-        ) : null}
-        {item.command ? (
-          <span className="mono">
-            {item.command}
-            {item.exit_code !== null ? ` (exit ${item.exit_code})` : ""}
-          </span>
-        ) : null}
-        {item.artifact ? (
-          isUrl(item.artifact) ? (
-            <a href={item.artifact} target="_blank" rel="noreferrer noopener">
-              artifact
-            </a>
-          ) : (
-            <span className="mono" title="Stored in the project factory">artifact {item.artifact}</span>
-          )
-        ) : null}
-        {item.confirms ? <span>confirms {item.confirms}</span> : null}
-      </div>
-    </li>
-  );
-}
-
-function Acceptance({ story, flashed }: { story: StoryExport; flashed: Set<string> | undefined }) {
-  if (story.acceptance.length === 0) return <Empty>No acceptance criteria yet.</Empty>;
-  return (
-    <div className="stack gap">
-      {story.acceptance.map((a) => {
-        const report = a.evidence.filter((e) => e.produced_by.type === "agent");
-        const verified = a.evidence.filter((e) => e.produced_by.type !== "agent");
-        return (
-          <div key={a.criterion.id} className={`ac-card${flashClass(flashed?.has(a.criterion.id))}`} data-testid={`ac-${a.criterion.id}`} data-state={a.state}>
-            <div className="ac-head">
-              <span className="mono strong">{a.criterion.id}</span>
-              <span className={`ac-state ac-${a.state}`}>{STATE_LABEL[a.state]}</span>
-              <span className="muted">{a.criterion.verify} verification</span>
-            </div>
-            <p className="ac-text">{a.criterion.text}</p>
-            {a.evidence.length === 0 ? (
-              <p className="muted small">No evidence yet.</p>
-            ) : (
-              <div className="ev-groups">
-                <div>
-                  <h4>Agent completion report</h4>
-                  {report.length === 0 ? <p className="muted small">No items from an agent.</p> : <ul>{report.map((e) => <EvidenceItem key={e.id} item={e} story={story} />)}</ul>}
-                </div>
-                <div>
-                  <h4>Verified evidence</h4>
-                  {verified.length === 0 ? <p className="muted small">Nothing from CI or a human yet.</p> : <ul>{verified.map((e) => <EvidenceItem key={e.id} item={e} story={story} />)}</ul>}
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
+    <div className="sv-ready" data-testid="dor-checklist">
+      <span className="label">Definition of Ready</span>
+      <span className="num small">
+        {met} of {checks.length}
+      </span>
+      {checks.map((c) => (
+        <span key={c.label} className={`sv-ready-item small ${c.passed ? "text-2" : "tone-warn tone-text"}`}>
+          <Icon name={c.passed ? "check" : "close"} size={12} />
+          {c.label}
+        </span>
+      ))}
     </div>
   );
 }
 
-function TaskGraph({ story, nowMs, selected }: { story: StoryExport; nowMs: number; selected: string | null }) {
-  const layout = useMemo(() => {
-    const ids = story.tasks.map((t) => t.summary.id);
-    const edges = story.tasks.flatMap((t) => t.summary.blocked_by.filter((b) => ids.includes(b)).map((b) => ({ from: b, to: t.summary.id })));
-    return layoutTasks(ids, edges, { w: 118, h: 30 });
-  }, [story.tasks]);
-  if (story.tasks.length === 0) return null;
-  const pad = 6;
+// ---- acceptance ----
+
+function EvidenceItem({ item, story }: { item: Evidence; story: StoryExport }) {
+  const commit = item.commit ? commitUrl(story, item.repo, item.commit) : null;
+  const by = item.produced_by;
+  const producer = by.type === "agent" ? `agent, session ${by.session ?? "unknown"}` : by.type === "ci" ? "CI" : `human${by.who ? `, ${by.who}` : ""}`;
   return (
-    <svg className="task-graph" width={layout.width + pad * 2} height={layout.height + pad * 2} viewBox={`${-pad} ${-pad} ${layout.width + pad * 2} ${layout.height + pad * 2}`} role="img" aria-label="Tasks and what blocks them">
-      <defs>
-        <marker id="tg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" className="arrow" />
-        </marker>
-      </defs>
-      {layout.edges.map((e) => {
-        const p = e.points;
-        const first = p[0];
-        const last = p[p.length - 1];
-        if (!first || !last) return null;
-        const mid = p.slice(1, -1).map((q) => `L${q.x},${q.y}`).join(" ");
-        return <path key={`${e.edge.from}-${e.edge.to}`} className="gedge normal" d={`M${first.x},${first.y} ${mid} L${last.x},${last.y}`} markerEnd="url(#tg-arrow)" />;
-      })}
-      {story.tasks.map((t) => {
-        const b = layout.boxes.get(t.summary.id);
-        if (!b) return null;
-        const status = effectiveTaskStatus(t.summary, nowMs);
-        return (
-          <a key={t.summary.id} href={storyHref(story.id, t.summary.id)}>
-            <g className={`gnode task normal${selected === t.summary.id ? " selected" : ""}`} transform={`translate(${b.x},${b.y})`}>
-              <title>{`${t.summary.id} ${t.summary.title}: ${statusLabel(status)}`}</title>
-              <rect className="gbox" width={b.w} height={b.h} rx="5" />
-              <rect className={`gstripe st-bg-${status}`} width="4" height={b.h} rx="2" />
-              <text className="gt1" x="9" y="13">
-                {t.summary.id} {t.summary.title.length > 14 ? `${t.summary.title.slice(0, 13)}...` : t.summary.title}
-              </text>
-              <text className={`gt2 st-text-${status}`} x="9" y="25">
-                {statusLabel(status)}
-              </text>
-            </g>
-          </a>
-        );
-      })}
-    </svg>
+    <li className="sv-ev">
+      <div className="sv-ev-meta muted xs">
+        <span className="chip">{kindLabel(item)}</span>
+        <span>{stage(item)}</span>
+        <span>{producer}</span>
+        <span className="num" title={item.created_at}>{formatClock(item.created_at)}</span>
+      </div>
+      <p>{item.statement}</p>
+      {item.command || item.commit || item.artifact || item.confirms ? (
+        <div className="sv-ev-facts small muted">
+          {item.command ? (
+            <code>
+              {item.command}
+              {item.exit_code !== null ? ` (exit ${item.exit_code})` : ""}
+            </code>
+          ) : null}
+          {item.commit ? (
+            commit ? (
+              <a href={commit} target="_blank" rel="noreferrer noopener" className="mono" title={item.commit}>
+                commit {item.commit.slice(0, 8)}
+              </a>
+            ) : (
+              <span className="mono" title={item.commit}>commit {item.commit.slice(0, 8)}</span>
+            )
+          ) : null}
+          {item.artifact ? (
+            isUrl(item.artifact) ? (
+              <a href={item.artifact} target="_blank" rel="noreferrer noopener">artifact</a>
+            ) : (
+              <span className="mono" title="Stored in the project factory">artifact {item.artifact}</span>
+            )
+          ) : null}
+          {item.confirms ? <span>confirms <span className="mono">{item.confirms}</span></span> : null}
+        </div>
+      ) : null}
+    </li>
   );
 }
 
-function Tasks({ story, selected, nowMs, flashed }: { story: StoryExport; selected: string | null; nowMs: number; flashed: Set<string> | undefined }) {
-  const { flash } = useData();
-  if (story.tasks.length === 0) return <Empty>This story has no tasks yet.</Empty>;
+function Latest({ items }: { items: readonly Evidence[] }) {
+  const e = newest(items);
+  if (!e) return null;
   return (
-    <>
-      <div className="task-graph-wrap">
-        <TaskGraph story={story} nowMs={nowMs} selected={selected} />
-        <span className="muted small">Arrows point from a task to the tasks it blocks.</span>
-      </div>
-      <table className="table tasks-table">
+    <span className="col gap-1">
+      <span className="row gap-1 wrap">
+        <span className="chip">{kindLabel(e)}</span>
+        {items.length > 1 ? <span className="muted xs">+{items.length - 1} earlier</span> : null}
+      </span>
+      <span className="muted xs num">{formatClock(e.created_at)}</span>
+    </span>
+  );
+}
+
+function useOpenSet(initial: () => string[]): [Set<string>, (key: string) => void] {
+  const [open, setOpen] = useState(() => new Set(initial()));
+  const toggle = (key: string) =>
+    setOpen((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  return [open, toggle];
+}
+
+/** A click on a row toggles it, except clicks on links inside it. */
+const onRowClick = (toggle: () => void) => (e: React.MouseEvent) => {
+  if ((e.target as HTMLElement).closest("a")) return;
+  toggle();
+};
+
+function AcceptanceTab({ story, nowMs, flashed }: { story: StoryExport; nowMs: number; flashed: Set<string> | undefined }) {
+  const taskHref = useTaskHref();
+  const [open, toggle] = useOpenSet(() => (story.acceptance.length <= 2 ? story.acceptance.filter((a) => a.evidence.length > 0).map((a) => a.criterion.id) : []));
+  if (story.acceptance.length === 0) return <Empty>This story has no acceptance criteria yet.</Empty>;
+  return (
+    <div className="table-wrap">
+      <table className="table sv-table">
+        <colgroup>
+          <col style={{ width: "44%" }} />
+          <col style={{ width: "16%" }} />
+          <col style={{ width: "20%" }} />
+          <col style={{ width: "20%" }} />
+        </colgroup>
         <thead>
           <tr>
-            <th>Task</th>
-            <th>Status</th>
-            <th>Assignment</th>
-            <th>Impacted areas</th>
-            <th>Pull requests</th>
+            <th>Criterion</th>
+            <th>Covered by</th>
+            <th>Agent completion report</th>
+            <th>Verified evidence</th>
           </tr>
         </thead>
-        <tbody>
-          {story.tasks.map((t) => {
-            const s = t.summary;
-            const status = effectiveTaskStatus(s, nowMs);
-            return (
-              <tr
-                key={s.id}
-                data-testid={`task-row-${s.id}`}
-                className={`${selected === s.id ? "selected" : ""}${flashClass(flashed?.has(s.id) || flash.project.tasks.has(`${story.id}/${s.id}`))}`.trim()}
-              >
+        {story.acceptance.map((a) => {
+          const id = a.criterion.id;
+          const { report, verified } = splitEvidence(a.evidence);
+          const expandable = a.evidence.length > 0;
+          const isOpen = expandable && open.has(id);
+          const covering = story.tasks.filter((t) => t.summary.covers.includes(id));
+          return (
+            <tbody key={id} data-testid={`ac-${id}`} data-state={a.state} className={flashClass(flashed?.has(id)).trim()}>
+              <tr className={expandable ? "sv-click" : undefined} onClick={expandable ? onRowClick(() => toggle(id)) : undefined}>
                 <td>
-                  <a href={storyHref(story.id, s.id)} className="task-link">
-                    <span className="mono strong">{s.id}</span> {s.title}
-                  </a>
-                  <div className="muted small">
-                    covers {s.covers.length ? s.covers.join(", ") : "no acceptance criteria"}
-                    {s.blocked_by.length ? `; blocked by ${s.blocked_by.join(", ")}` : ""}
+                  <div className="sv-crit">
+                    {expandable ? (
+                      <button type="button" className="sv-chev" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} the evidence for ${id}`}>
+                        <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
+                      </button>
+                    ) : (
+                      <span className="sv-chev" aria-hidden="true" />
+                    )}
+                    <i className={`dot ac-${a.state}`} title={a.state === "none" ? "no evidence" : a.state} />
+                    <div className="col gap-1">
+                      <span>
+                        <span className="id">{id}</span> {a.criterion.text}
+                      </span>
+                      <span className="muted xs">{a.criterion.verify} verification, {a.state === "none" ? "no evidence" : a.state}</span>
+                    </div>
                   </div>
                 </td>
-                <td><StatusPill status={status} /></td>
                 <td>
-                  {s.assignment ? (
-                    <div className={`stack${flash.project.assignments.has(`${story.id}/${s.id}`) ? " flash" : ""}`}>
-                      <Who assignment={s.assignment} />
-                      <Countdown assignment={s.assignment} nowMs={nowMs} />
-                    </div>
+                  {covering.length === 0 ? (
+                    <span className="muted">no task</span>
                   ) : (
-                    <span className="muted">{s.ready_to_start ? "ready to start" : "none"}</span>
+                    <span className="col gap-1">
+                      {covering.map((t) => (
+                        <a key={t.summary.id} href={taskHref(story.id, t.summary.id)} className="sv-cover">
+                          <StatusDot status={effectiveTaskStatus(t.summary, nowMs)} />
+                          <span className="id">{t.summary.id}</span>
+                          <span className="muted xs">{effectiveStatusText(t, nowMs)}</span>
+                        </a>
+                      ))}
+                    </span>
                   )}
                 </td>
-                <td>
-                  <div className="stack">
-                    <Chips items={s.impacted_areas} empty="none" />
-                    {s.overlaps.length > 0 ? (
-                      <span className="overlap-note">
-                        <WarnIcon title="Overlap" /> shares {[...new Set(s.overlaps.map((o) => o.area))].join(", ")} with {[...new Set(s.overlaps.map((o) => o.with))].join(", ")}
-                      </span>
-                    ) : null}
-                  </div>
-                </td>
-                <td><div className="stack"><PrList prs={s.prs} /></div></td>
+                {expandable ? (
+                  <>
+                    <td><Latest items={report} /></td>
+                    <td><Latest items={verified} /></td>
+                  </>
+                ) : (
+                  <td colSpan={2} className="muted">No evidence yet</td>
+                )}
               </tr>
-            );
-          })}
-        </tbody>
+              {isOpen ? (
+                <tr className="sv-detail">
+                  <td colSpan={4}>
+                    <div className="sv-ev-cols">
+                      <div className="col gap-3">
+                        <h3 className="label">Agent completion report</h3>
+                        {report.length === 0 ? <p className="muted small">The agent has not reported on this criterion.</p> : <ul className="plain col gap-3">{report.map((e) => <EvidenceItem key={e.id} item={e} story={story} />)}</ul>}
+                      </div>
+                      <div className="col gap-3">
+                        <h3 className="label">Verified evidence</h3>
+                        {verified.length === 0 ? <p className="muted small">Nothing from CI or a human yet.</p> : <ul className="plain col gap-3">{verified.map((e) => <EvidenceItem key={e.id} item={e} story={story} />)}</ul>}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          );
+        })}
       </table>
-    </>
+    </div>
   );
 }
 
-function TaskPanel({ story, task, nowMs }: { story: StoryExport; task: StoryTask | undefined; nowMs: number }) {
+function effectiveStatusText(t: StoryTask, nowMs: number): string {
+  return effectiveTaskStatus(t.summary, nowMs).replace("_", " ");
+}
+
+// ---- tasks ----
+
+function Overlaps({ task }: { task: StoryTask["summary"] }) {
+  if (task.overlaps.length === 0) return null;
+  const areas = [...new Set(task.overlaps.map((o) => o.area))].join(", ");
+  const withs = [...new Set(task.overlaps.map((o) => o.with))].join(", ");
+  return (
+    <span className="sv-warn xs">
+      <Icon name="warning" size={12} /> shares {areas} with {withs}
+    </span>
+  );
+}
+
+function TasksTab({ story, selected, nowMs, flashed }: { story: StoryExport; selected: string | null; nowMs: number; flashed: Set<string> | undefined }) {
+  const { flash } = useData();
+  const taskHref = useTaskHref();
+  if (story.tasks.length === 0) return <Empty>This story has no tasks yet.</Empty>;
+  const current = selected ? story.tasks.find((t) => t.summary.id === selected) : undefined;
+  return (
+    <div className="col gap-4">
+      <div className="table-wrap">
+        <table className="table sv-table sv-tasks">
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Status</th>
+              <th>Covers / blocked by</th>
+              <th>Assignment</th>
+              <th>Impacted areas</th>
+              <th>Pull requests</th>
+            </tr>
+          </thead>
+          <tbody>
+            {story.tasks.map((t) => {
+              const s = t.summary;
+              const status = effectiveTaskStatus(s, nowMs);
+              const key = `${story.id}/${s.id}`;
+              return (
+                <tr
+                  key={s.id}
+                  data-testid={`task-row-${s.id}`}
+                  className={`${selected === s.id ? "selected" : ""}${flashClass(flashed?.has(s.id) || flash.project.tasks.has(key))}`.trim() || undefined}
+                >
+                  <td>
+                    <a href={taskHref(story.id, s.id)} className="sv-task-link">
+                      <span className="id">{s.id}</span> {s.title}
+                    </a>
+                  </td>
+                  <td>
+                    <span className="col gap-1">
+                      <span><StatusPill status={status} /></span>
+                      {s.ready_to_start ? <span className="sv-ready-mark xs">ready to start</span> : null}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="col gap-1">
+                      {s.covers.length ? <span className="id sv-ids">{s.covers.join(", ")}</span> : null}
+                      {s.blocked_by.length ? <span className="muted xs">blocked by <span className="mono">{s.blocked_by.join(", ")}</span></span> : null}
+                    </span>
+                  </td>
+                  <td>
+                    {s.assignment ? (
+                      <span className={`col gap-1${flashClass(flash.project.assignments.has(key))}`}>
+                        <Who driver={s.assignment.driver} model={s.assignment.model} />
+                        <span className="xs"><Countdown assignment={s.assignment} nowMs={nowMs} /></span>
+                      </span>
+                    ) : null}
+                  </td>
+                  <td>
+                    <span className="col gap-1">
+                      <Chips items={s.impacted_areas} />
+                      <Overlaps task={s} />
+                    </span>
+                  </td>
+                  <td>{s.prs.length > 0 ? <PrList prs={s.prs} /> : null}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {selected ? <TaskPanel story={story} task={current} taskId={selected} nowMs={nowMs} /> : <p className="muted small">Select a task to see its handoff notes, assignment and sessions.</p>}
+    </div>
+  );
+}
+
+function TaskPanel({ story, task, taskId, nowMs }: { story: StoryExport; task: StoryTask | undefined; taskId: string; nowMs: number }) {
+  const href = useStoryHref();
+  const close = href(story.id);
   if (!task) {
     return (
-      <section className="section panel" data-testid="task-panel">
-        <h2>Task</h2>
-        <Empty>This story has no task with that ID.</Empty>
-        <a href={storyHref(story.id)}>Close</a>
+      <section className="card col gap-3" data-testid="task-panel">
+        <Empty inline>This story has no task {taskId}.</Empty>
+        <a href={close}>Close</a>
       </section>
     );
   }
   const s = task.summary;
+  const a = s.assignment;
   const status = effectiveTaskStatus(s, nowMs);
   const sessions = story.sessions.filter((x) => x.record.task === s.id);
+  const command = s.ready_to_start ? `pf start ${story.id}/${s.id}` : status === "inactive" ? `pf start ${story.id}/${s.id} --take-over` : null;
   return (
-    <section className="section panel" data-testid="task-panel">
-      <div className="panel-head">
-        <h2>
-          <span className="mono">{s.id}</span> {s.title}
+    <section className="card sv-panel col gap-4" data-testid="task-panel">
+      <div className="row gap-3">
+        <h2 className="grow">
+          <span className="id">{s.id}</span> {s.title}
         </h2>
-        <a href={storyHref(story.id)} className="close" aria-label="Close the task panel">
-          Close
+        <StatusPill status={status} />
+        <a href={close} className="btn ghost small-btn" aria-label="Close the task and return to the story">
+          <Icon name="close" size={12} /> Close
         </a>
       </div>
-      <dl className="facts">
-        <dt>Status</dt>
-        <dd><StatusPill status={status} /> {s.ready_to_start ? <span className="ready-tag">ready to start</span> : null}</dd>
-        <dt>Repo</dt>
-        <dd>{s.repo ?? <span className="muted">none</span>}</dd>
-        <dt>Impacted areas</dt>
-        <dd><Chips items={s.impacted_areas} empty="none" /></dd>
-        <dt>Covers</dt>
-        <dd>{s.covers.length ? s.covers.map((c) => <span key={c} className="chip">{c}</span>) : <span className="muted">no acceptance criteria</span>}</dd>
-        <dt>Blocked by</dt>
-        <dd>
-          {s.blocked_by.length ? (
-            s.blocked_by.map((b) => (
-              <a key={b} className="chip" href={storyHref(story.id, b)}>
-                {b}
-              </a>
-            ))
-          ) : (
-            <span className="muted">no tasks</span>
-          )}
-        </dd>
+      {command ? (
+        <div className="row wrap gap-3">
+          <span className="muted small">{s.ready_to_start ? "A driver starts this task with" : "A driver takes over this inactive assignment with"}</span>
+          <CopyCommand command={command} />
+        </div>
+      ) : null}
+      <dl className="kv small">
         <dt>Assignment</dt>
         <dd>
-          {s.assignment ? (
-            <div className="stack">
-              <Who assignment={s.assignment} />
-              <span className="muted">host {s.assignment.host}, assigned {ago(s.assignment.assigned_at, nowMs)}</span>
-              <Countdown assignment={s.assignment} nowMs={nowMs} />
-              {s.assignment.took_over_from ? <span className="muted">took over from {s.assignment.took_over_from}</span> : null}
-              {s.assignment.accepted_overlaps.map((o) => (
-                <span key={`${o.area}-${o.with}`} className="overlap-note">
-                  <WarnIcon title="Accepted overlap" /> accepted overlap on {o.area} with {o.with}, by {o.by}
+          {a ? (
+            <div className="col gap-1">
+              <div className="row gap-3 wrap">
+                <Driver name={a.driver} />
+                <Agent model={a.model} />
+              </div>
+              <span className="text-2">host {a.host}, assigned {formatClock(a.assigned_at)} ({agoShort(a.assigned_at, nowMs)})</span>
+              <span>expiry {formatClock(a.expires_at)}, <Countdown assignment={a} nowMs={nowMs} /></span>
+              {a.took_over_from ? <span className="text-2">took over from {a.took_over_from}</span> : null}
+              {a.accepted_overlaps.map((o) => (
+                <span key={`${o.area}-${o.with}`} className="sv-warn">
+                  <Icon name="warning" size={12} /> accepted overlap on {o.area} with {o.with}, by {o.by}
                 </span>
               ))}
             </div>
@@ -284,116 +447,107 @@ function TaskPanel({ story, task, nowMs }: { story: StoryExport; task: StoryTask
             <span className="muted">none</span>
           )}
         </dd>
-        {s.overlaps.length > 0 ? (
-          <>
-            <dt>Overlaps</dt>
-            <dd>
-              <div className="stack">
-                {s.overlaps.map((o) => (
-                  <span key={`${o.area}-${o.with}`} className="overlap-note">
-                    <WarnIcon title="Overlap" /> {o.area} with {o.with} ({o.driver})
-                  </span>
-                ))}
-              </div>
-            </dd>
-          </>
-        ) : null}
-        <dt>Pull requests</dt>
-        <dd><div className="stack"><PrList prs={s.prs} /></div></dd>
         {task.closed ? (
           <>
             <dt>Closed</dt>
-            <dd>
-              {task.closed.outcome} by {task.closed.by}, {formatClock(task.closed.at)}
-            </dd>
+            <dd>{task.closed.outcome} by {task.closed.by}, {formatClock(task.closed.at)}</dd>
+          </>
+        ) : null}
+        <dt>Pull requests</dt>
+        <dd><PrList prs={s.prs} /></dd>
+        {s.repo ? (
+          <>
+            <dt>Repo</dt>
+            <dd><Chips items={[s.repo]} /></dd>
           </>
         ) : null}
       </dl>
-      <h3>Handoff notes</h3>
-      {task.body.trim() ? <Markdown text={task.body} /> : <p className="muted small">No handoff notes.</p>}
-      {sessions.length > 0 ? (
-        <>
-          <h3>Sessions</h3>
-          <ul className="plain">
+      <div className="col gap-2">
+        <h3 className="label">Handoff notes</h3>
+        {task.body.trim() ? <Markdown text={task.body} /> : <p className="muted small">This task has no handoff notes.</p>}
+      </div>
+      <div className="col gap-2">
+        <h3 className="label">Sessions of this task</h3>
+        {sessions.length === 0 ? (
+          <p className="muted small">No session has finished on this task.</p>
+        ) : (
+          <ul className="plain col gap-2">
             {sessions.map((x) => (
-              <li key={x.record.id}>
-                <span className="mono">{x.record.id}</span> {x.record.driver}, {x.record.model ?? "no agent"}, {x.record.outcome.replace("_", " ")}
+              <li key={x.record.id} className="row gap-3 wrap">
+                <span className="id">{x.record.id}</span>
+                <Who driver={x.record.driver} model={x.record.model} />
+                <OutcomePill outcome={x.record.outcome} />
+                <span className="muted small">{formatSeconds(x.record.active_seconds)} active</span>
               </li>
             ))}
           </ul>
-        </>
-      ) : null}
+        )}
+      </div>
     </section>
   );
 }
 
-function Stars({ value }: { value: number }) {
-  return (
-    <span className="rating" aria-label={`${value} out of 5`}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <i key={n} className={n <= value ? "on" : ""} />
-      ))}
-    </span>
-  );
-}
+// ---- sessions ----
 
-const FRICTION_LABELS: [keyof ExportSession["record"]["friction"], string][] = [
-  ["human_turns", "human turns"],
-  ["interruptions", "interruptions"],
-  ["tool_errors", "tool errors"],
-  ["permission_denials", "permission denials"],
-  ["compactions", "compactions"],
-  ["fail_loops", "fail loops"],
-];
-
-function SessionCard({ session, flashed }: { session: ExportSession; flashed: boolean }) {
+function SessionDetail({ session }: { session: ExportSession }) {
   const r = session.record;
-  const total = r.models.reduce((n, m) => n + m.input + m.output + m.cache_read + m.cache_write + m.reasoning, 0);
   return (
-    <article className={`session${flashClass(flashed)}`} data-testid={`session-${r.id}`}>
-      <div className="session-head">
-        <span className="mono strong">{r.id}</span>
-        <span className="chip">{r.task}</span>
-        <span className={`outcome outcome-${r.outcome}`}>{r.outcome.replace("_", " ")}</span>
-        <span className="muted">{formatSeconds(r.active_seconds)} active</span>
-        {total > 0 ? <Tokens total={total} className="muted" /> : null}
+    <div className="col gap-4">
+      {r.models.length > 0 ? (
+        <div className="table-wrap">
+          <table className="table sv-usage">
+            <thead>
+              <tr>
+                <th>Agent</th>
+                <th className="num">Requests</th>
+                <th className="num">Input</th>
+                <th className="num">Output</th>
+                <th className="num">Cache read</th>
+                <th className="num">Cache write</th>
+                <th className="num">Reasoning</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.models.map((m) => (
+                <tr key={m.model}>
+                  <td><Agent model={m.model} /></td>
+                  <td className="num">{m.requests}</td>
+                  {([m.input, m.output, m.cache_read, m.cache_write, m.reasoning] as const).map((v, i) => (
+                    <td key={i} className="num" title={v.toLocaleString("en-US")}>{formatTokens(v)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <div className="row wrap gap-4 small">
+        <span className="label">Friction</span>
+        {FRICTION_KINDS.map(({ key, label }) => (
+          <span key={key} className={r.friction[key] > 0 ? "text-2" : "muted"}>
+            <span className="num medium">{r.friction[key]}</span> {label.toLowerCase()}
+          </span>
+        ))}
       </div>
-      <dl className="facts compact">
-        <dt>Driver</dt>
-        <dd>{r.driver}</dd>
-        <dt>Agent</dt>
-        <dd>{r.model ?? <span className="muted">none, a human did the work</span>}</dd>
-        <dt>Assigned</dt>
+      <dl className="kv small">
+        <dt>Assignment</dt>
         <dd>
           {formatClock(r.assignment.assigned_at)} to {formatClock(r.assignment.finished_at)}
           {r.assignment.took_over_from ? `, took over from ${r.assignment.took_over_from}` : ""}
+          {r.assignment.accepted_overlaps.map((o) => (
+            <div key={`${o.area}-${o.with}`} className="sv-warn">
+              <Icon name="warning" size={12} /> accepted overlap on {o.area} with {o.with}, by {o.by}
+            </div>
+          ))}
         </dd>
-        {r.assignment.accepted_overlaps.length > 0 ? (
-          <>
-            <dt>Accepted overlaps</dt>
-            <dd>
-              {r.assignment.accepted_overlaps.map((o) => (
-                <div key={`${o.area}-${o.with}`}>
-                  {o.area} with {o.with}, accepted by {o.by}
-                </div>
-              ))}
-            </dd>
-          </>
-        ) : null}
         {r.code.repo ? (
           <>
             <dt>Code</dt>
-            <dd>
-              <span className="mono">
-                {r.code.repo}:{r.code.branch}
-              </span>
-              {r.code.commits.map((c) => (
-                <span key={c} className="chip mono">{c}</span>
-              ))}
+            <dd className="row wrap">
+              <span className="mono">{r.code.repo}{r.code.branch ? `:${r.code.branch}` : ""}</span>
+              {r.code.commits.map((c) => <span key={c} className="chip mono">{c.slice(0, 8)}</span>)}
               {r.code.prs.map((p) => (
-                <a key={p} href={p} target="_blank" rel="noreferrer noopener" className="chip">
-                  {p.replace(/^https:\/\/github\.com\//, "").replace("/pull/", "#")}
-                </a>
+                <a key={p} href={p} target="_blank" rel="noreferrer noopener" className="chip">{p.replace(/^https:\/\/github\.com\//, "").replace("/pull/", "#")}</a>
               ))}
             </dd>
           </>
@@ -404,206 +558,215 @@ function SessionCard({ session, flashed }: { session: ExportSession; flashed: bo
             <dd><Chips items={r.skills} /></dd>
           </>
         ) : null}
+        {r.session_notes ? (
+          <>
+            <dt>Session notes</dt>
+            <dd>{r.session_notes}</dd>
+          </>
+        ) : null}
+        {session.human_rating !== null ? (
+          <>
+            <dt>Human note</dt>
+            <dd>{session.human_rating} of 5{session.human_note ? `: ${session.human_note}` : ""}</dd>
+          </>
+        ) : null}
       </dl>
-      {r.models.length > 0 ? (
-        <table className="table compact usage">
-          <thead>
-            <tr>
-              <th>Agent (model)</th>
-              <th>Requests</th>
-              <th>Input</th>
-              <th>Output</th>
-              <th>Cache read</th>
-              <th>Cache write</th>
-              <th>Reasoning</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.models.map((m) => (
-              <tr key={m.model}>
-                <td className="mono">{m.model}</td>
-                <td>{m.requests}</td>
-                <td title={m.input.toLocaleString("en-US")}>{formatTokens(m.input)}</td>
-                <td title={m.output.toLocaleString("en-US")}>{formatTokens(m.output)}</td>
-                <td title={m.cache_read.toLocaleString("en-US")}>{formatTokens(m.cache_read)}</td>
-                <td title={m.cache_write.toLocaleString("en-US")}>{formatTokens(m.cache_write)}</td>
-                <td title={m.reasoning.toLocaleString("en-US")}>{formatTokens(m.reasoning)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-      <div className="friction">
-        <span className="muted">Friction:</span>
-        {FRICTION_LABELS.map(([k, label]) => (
-          <span key={k} className={`fr${r.friction[k] > 0 ? " nonzero" : ""}`}>
-            {r.friction[k]} {label}
-          </span>
-        ))}
-      </div>
       {r.missing_report_acs.length > 0 ? (
-        <p className="overlap-note">
-          <WarnIcon title="Missing" /> Agent completion report has no item for {r.missing_report_acs.join(", ")}
-        </p>
-      ) : null}
-      {r.session_notes ? (
-        <div className="notes">
-          <h4>Session notes</h4>
-          <p>{r.session_notes}</p>
-        </div>
-      ) : null}
-      {session.human_rating !== null ? (
-        <div className="notes">
-          <h4>Human rating</h4>
-          <p>
-            <Stars value={session.human_rating} /> {session.human_rating} of 5{session.human_note ? `: ${session.human_note}` : ""}
-          </p>
-        </div>
+        <span className="sv-warn small">
+          <Icon name="warning" size={12} /> The agent completion report has no item for {r.missing_report_acs.join(", ")}.
+        </span>
       ) : null}
       {session.plan_text ? (
-        <details className="plan">
+        <details className="sv-plan">
           <summary>Plan</summary>
           <Markdown text={session.plan_text} />
         </details>
       ) : null}
-    </article>
+    </div>
   );
 }
 
-function StoryHeader({ summary, story, flashed }: { summary: StorySummary; story: StoryExport | undefined; flashed: boolean }) {
-  const deps = summary.depends_on;
+function SessionsTab({ story, flashed }: { story: StoryExport; flashed: Set<string> | undefined }) {
+  const [open, toggle] = useOpenSet(() => []);
+  if (story.sessions.length === 0) return <Empty>No session has finished on this story yet.</Empty>;
   return (
-    <header className={`story-head${flashClass(flashed)}`}>
-      <div className="crumbs">
-        <a href="#/backlog">Backlog</a> / <span className="mono">{summary.id}</span>
-      </div>
-      <h1>{summary.title}</h1>
-      <div className="story-meta">
-        <StatusPill status={summary.status} testId="story-status" />
-        <span className="prio">P{summary.priority}</span>
-        {story ? <span className="muted">by {story.author}, created {story.created}</span> : null}
-        <Chips items={summary.repos} />
-        <Tokens total={summary.tokens.total} className="muted" />
-        <span className="muted">{summary.session_count} {summary.session_count === 1 ? "session" : "sessions"}, {formatSeconds(summary.active_seconds)} active</span>
-      </div>
-      {deps.length > 0 ? (
-        <div className="story-meta">
-          <span className="muted">Depends on</span>
-          {deps.map((d) => (
-            <a key={d} href={storyHref(d)} className={`chip mono${summary.blocked_by_stories.includes(d) ? " chip-blocking" : ""}`}>
-              {d}
-            </a>
-          ))}
-          {summary.blocked_by_stories.length > 0 ? <span className="badge blocked-by">Blocked by {summary.blocked_by_stories.join(", ")}</span> : null}
-        </div>
-      ) : null}
-      {story ? (
-        <div className="story-meta muted small">
-          {story.ready ? <span>Ready: {story.ready.by}, {formatClock(story.ready.at)}</span> : <span>Not ready yet</span>}
-          {story.signoff ? <span>Signed off: {story.signoff.by}, {formatClock(story.signoff.at)}</span> : null}
-          {story.cancelled ? <span>Cancelled: {story.cancelled.by}, {formatClock(story.cancelled.at)}</span> : null}
-        </div>
-      ) : null}
-    </header>
+    <div className="table-wrap">
+      <table className="table sv-table sv-sessions">
+        <thead>
+          <tr>
+            <th>Session</th>
+            <th>Task</th>
+            <th>Driver and agent</th>
+            <th>Outcome</th>
+            <th className="num">Active</th>
+            <th className="num">Tokens</th>
+            <th className="num">Friction</th>
+            <th className="num">Rating</th>
+          </tr>
+        </thead>
+        {story.sessions.map((s) => {
+          const r = s.record;
+          const isOpen = open.has(r.id);
+          const total = r.models.reduce((n, m) => n + m.input + m.output + m.cache_read + m.cache_write + m.reasoning, 0);
+          const friction = frictionTotal(r.friction);
+          return (
+            <tbody key={r.id} data-testid={`session-${r.id}`} className={flashClass(flashed?.has(r.id)).trim()}>
+              <tr className="sv-click" onClick={onRowClick(() => toggle(r.id))}>
+                <td>
+                  <div className="sv-crit">
+                    <button type="button" className="sv-chev" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} the details of session ${r.id}`}>
+                      <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
+                    </button>
+                    <span className="col gap-1">
+                      <span className="id">{r.id}</span>
+                      <span className="muted xs num">{formatClock(r.ended_at ?? r.assignment.finished_at)}</span>
+                    </span>
+                  </div>
+                </td>
+                <td><span className="id">{r.task}</span></td>
+                <td><Who driver={r.driver} model={r.model} /></td>
+                <td><OutcomePill outcome={r.outcome} /></td>
+                <td className="num">{formatSeconds(r.active_seconds)}</td>
+                <td className="num" title={`${total.toLocaleString("en-US")} tokens`}>{total > 0 ? formatTokens(total) : null}</td>
+                <td className={`num${friction === 0 ? " muted" : ""}`}>{friction}</td>
+                <td className="num">{s.human_rating === null ? null : `${s.human_rating}/5`}</td>
+              </tr>
+              {isOpen ? (
+                <tr className="sv-detail">
+                  <td colSpan={8}><SessionDetail session={s} /></td>
+                </tr>
+              ) : null}
+            </tbody>
+          );
+        })}
+      </table>
+    </div>
   );
 }
 
-export function StoryView({ project, id, task }: { project: ProjectExport; id: string; task: string | null }) {
+// ---- timeline, text, discovery ----
+
+/** Newest first: the latest change is what a reader looks for. */
+function TimelineTab({ story }: { story: StoryExport }) {
+  if (story.timeline.length === 0) return <Empty>Nothing has happened on this story yet.</Empty>;
+  const entries = [...story.timeline].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return (
+    <ol className="list plain sv-timeline">
+      {entries.map((e, i) => (
+        <li key={`${e.at}-${i}`}>
+          <span className="mono muted num" title={e.at}>{formatClock(e.at)}</span>
+          <span className="sv-kind muted xs">
+            <i className="dot tone-neutral" />
+            {e.kind}
+          </span>
+          <span>{e.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function TextTab({ story }: { story: StoryExport }) {
+  return <div className="card">{story.body.trim() ? <Markdown text={story.body} /> : <Empty inline>This story has no text.</Empty>}</div>;
+}
+
+function DiscoveryTab({ story }: { story: StoryExport }) {
+  return (
+    <ul className="list plain">
+      {story.discovery.map((d) => (
+        <li key={d.id} className="row gap-3">
+          <a href={`#/discovery?sel=${encodeURIComponent(d.id)}`} className="grow medium">{d.title}</a>
+          <Pill tone="tone-neutral" plain>{d.kind}</Pill>
+          <span className="id">{d.id}</span>
+          <span className="muted small num">{d.date}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---- the view ----
+
+export function StoryView({ project, id, task, mode, query }: { project: ProjectExport; id: string; task: string | null; mode: "page" | "panel"; query: Record<string, string> }) {
   const nowMs = useNow();
   const { story, error } = useStory(id);
   const { flash } = useData();
   const summary = project.stories.find((s) => s.id === id);
   if (!summary) {
     return (
-      <main className="page" data-testid="story-view">
-        <Empty>No story {id} in this project. <a href="#/backlog">Back to the backlog</a></Empty>
-      </main>
+      <div className="page" data-testid="story-view" data-mode={mode}>
+        <Empty>
+          There is no story {id} in this project. <a href="#/backlog">Go to Stories</a>
+        </Empty>
+      </div>
     );
   }
   const changed = flash.stories.get(id);
-  const selected = task ? story?.tasks.find((t) => t.summary.id === task) : undefined;
-  const inactive = project.assignments.some((a) => a.story === id && isInactiveAt(a, nowMs));
+  const inactive = project.assignments.filter((a) => a.story === id && isInactiveAt(a, nowMs));
+
+  let body: React.ReactNode;
+  if (!story) {
+    body = <Empty>{error ? `The story could not be loaded: ${error}` : "Loading the story..."}</Empty>;
+  } else {
+    const tabs: TabItem<TabId>[] = [
+      { id: "acceptance", label: "Acceptance", count: story.acceptance.length },
+      { id: "tasks", label: "Tasks", count: story.tasks.length },
+      { id: "sessions", label: "Sessions", count: story.sessions.length },
+      { id: "timeline", label: "Timeline", count: story.timeline.length },
+      { id: "text", label: "Story text" },
+      ...(story.discovery.length > 0 ? [{ id: "discovery" as const, label: "Discovery", count: story.discovery.length }] : []),
+    ];
+    const asked = TAB_IDS.find((t) => t === query.tab);
+    const wanted: TabId = asked ?? (task ? "tasks" : "acceptance");
+    const tab = tabs.some((t) => t.id === wanted) ? wanted : "acceptance";
+    const draft = story.status === "draft";
+    body = (
+      <>
+        {inactive.map((a) => (
+          <Callout key={a.task} tone="tone-danger" testId="inactive-callout">
+            <div className="row wrap gap-3">
+              <span>
+                The assignment on {a.task} ({a.driver}) is inactive. Another driver can take over with
+              </span>
+              <CopyCommand command={`pf start ${id}/${a.task} --take-over`} />
+            </div>
+          </Callout>
+        ))}
+        {story.open_questions.length > 0 ? (
+          <Callout tone="tone-warn" testId="open-questions">
+            <div className="medium">{story.open_questions.length} open {story.open_questions.length === 1 ? "question" : "questions"}</div>
+            <ul className="sv-questions">
+              {story.open_questions.map((q) => (
+                <li key={q}>{q}</li>
+              ))}
+            </ul>
+          </Callout>
+        ) : null}
+        {draft ? (
+          <ChecksStrip title="Definition of Ready" checks={story.definition_of_ready} story={story} testId="dor-checklist" />
+        ) : (
+          <>
+            <ChecksStrip title="Left until Done" checks={story.definition_of_done} story={story} testId="dod-checklist" />
+            <ReadyLine checks={story.definition_of_ready} />
+          </>
+        )}
+        <div className="col gap-4">
+          <Tabs tabs={tabs} value={tab} onChange={(t) => setQuery({ tab: t })} label="Story sections" />
+          {tab === "acceptance" ? <AcceptanceTab story={story} nowMs={nowMs} flashed={changed?.acs} /> : null}
+          {tab === "tasks" ? <TasksTab story={story} selected={task} nowMs={nowMs} flashed={changed?.tasks} /> : null}
+          {tab === "sessions" ? <SessionsTab story={story} flashed={changed?.sessions} /> : null}
+          {tab === "timeline" ? <TimelineTab story={story} /> : null}
+          {tab === "text" ? <TextTab story={story} /> : null}
+          {tab === "discovery" ? <DiscoveryTab story={story} /> : null}
+        </div>
+      </>
+    );
+  }
+
   return (
-    <main className="page story-page" data-testid="story-view">
-      <StoryHeader summary={summary} story={story} flashed={flash.project.stories.has(id)} />
-      {inactive ? (
-        <div className="banner warn">
-          <WarnIcon /> This story has an inactive assignment.
-        </div>
-      ) : null}
-      {!story ? (
-        <p className="empty">{error ? `Could not load the story: ${error}` : "Loading the story..."}</p>
-      ) : (
-        <div className="story-grid">
-          <div className="story-main">
-            <Section title="Acceptance criteria" count={story.acceptance.length}>
-              <Acceptance story={story} flashed={changed?.acs} />
-            </Section>
-            <Section title="Tasks" count={story.tasks.length}>
-              <Tasks story={story} selected={task} nowMs={nowMs} flashed={changed?.tasks} />
-            </Section>
-            <Section title="Sessions" count={story.sessions.length}>
-              {story.sessions.length === 0 ? (
-                <Empty>No session has finished on this story.</Empty>
-              ) : (
-                <div className="stack gap">
-                  {story.sessions.map((s) => (
-                    <SessionCard key={s.record.id} session={s} flashed={changed?.sessions.has(s.record.id) ?? false} />
-                  ))}
-                </div>
-              )}
-            </Section>
-            <Section title="Story text">
-              {story.body.trim() ? <Markdown text={story.body} /> : <Empty>No text.</Empty>}
-            </Section>
-            <Section title="Timeline" count={story.timeline.length}>
-              {story.timeline.length === 0 ? (
-                <Empty>Nothing has happened yet.</Empty>
-              ) : (
-                <ol className="timeline">
-                  {story.timeline.map((e, i) => (
-                    <li key={`${e.at}-${i}`}>
-                      <span className="muted" title={e.at}>{formatClock(e.at)}</span>
-                      <span className="chip">{e.kind}</span>
-                      <span>{e.text}</span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </Section>
-          </div>
-          <aside className="story-side">
-            {task ? <TaskPanel story={story} task={selected} nowMs={nowMs} /> : null}
-            <Checklist title="Definition of Ready" items={story.definition_of_ready} testId="dor-checklist" />
-            <Checklist title="Definition of Done" items={story.definition_of_done} testId="dod-checklist" />
-            <Section title="Open questions" count={story.open_questions.length}>
-              {story.open_questions.length === 0 ? (
-                <Empty>No open questions.</Empty>
-              ) : (
-                <ul className="questions">
-                  {story.open_questions.map((q) => (
-                    <li key={q}>{q}</li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-            <Section title="Discovery records" count={story.discovery.length}>
-              {story.discovery.length === 0 ? (
-                <Empty>No linked discovery records.</Empty>
-              ) : (
-                <ul className="plain">
-                  {story.discovery.map((d) => (
-                    <li key={d.id}>
-                      <div className="strong">{d.title}</div>
-                      <div className="muted small"><span className="mono">{d.id}</span>, {d.kind}, {d.date}</div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-          </aside>
-        </div>
-      )}
-    </main>
+    <div className="page sv" data-testid="story-view" data-mode={mode}>
+      <Header summary={summary} story={story} flashed={flash.project.stories.has(id)} />
+      {body}
+    </div>
   );
 }

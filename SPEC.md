@@ -464,6 +464,8 @@ Publishing is not part of the first version. Later, a pipeline can run `pf expor
 - For now it runs locally. `pf serve` starts a small server bound to localhost that serves the site (embedded in the `pf` binary), the export (built in memory, never written to disk) and a change feed.
 - Hash routes (`#/backlog`), so every view, filter and story can be linked.
 - Built with React and Vite. Story and task bodies are rendered from Markdown with raw HTML disabled.
+- Light and dark themes. The theme follows the system unless the reader picks one; the choice is kept in the browser.
+- The site carries its own font and uses no chart or component library, so it makes no request to any other host.
 
 ### 13.2 Live updates
 
@@ -475,44 +477,75 @@ While `serve` runs, the page follows the project without reloading:
 - The page updates in place: filters, the graph position and the open story stay as they are, and whatever changed is highlighted briefly.
 - Assignment countdowns and the switch from assigned to inactive are computed in the browser from the expiry time, so they move without any new data.
 
-Without a change feed, as on a plain file host later, the page reloads `project.json` every 30 seconds and shows the time of the data in the header.
+Without a change feed, as on a plain file host later, the page reloads `project.json` every 30 seconds. The time of the data is always shown in the sidebar, with a warning once it is older than 20 minutes.
 
-### 13.3 Views
+### 13.3 Frame
+
+Every view sits in the same frame:
+
+- **Sidebar.** The five views, with a count on Overview (what needs attention) and on Stories (stories not yet done). Below: whether the change feed is live, the time of the data, and the theme switch.
+- **Top bar.** The name of the view, the search, and "View as".
+- **Search (command palette).** Opened from the top bar, with Cmd+K or Ctrl+K, or with `/`. It jumps to a view, a story, a task, a driver (the stories that driver holds) or a discovery record.
+- **View as.** The reader picks a driver; that driver's work then comes first in lists and is marked. The site has no login, so this is a preference kept in the browser and nothing more.
+- **Story side panel.** A link to a story or task opens it in a panel over the current view, so the view and its filters stay as they are. The address names the story (`?story=<id>&task=<task>`), so it can be shared; the panel can be opened as a page.
+
+### 13.4 Views
 
 | View | Route | Purpose |
 |---|---|---|
-| Backlog | `#/backlog` | Every story, by status |
-| Dependencies | `#/graph` | What blocks what, and what can be started now |
-| Active | `#/active` | Who is working on what right now, and what is waiting on review |
-| Story | `#/story/<id>` | One story with its tasks, sessions and evidence |
+| Overview | `#/overview` (default) | What needs a driver now, who is working, what can start next |
+| Stories | `#/backlog` | Every story, as a board or a table |
+| Dependencies | `#/graph` | What waits on what, and what blocks the most |
+| Sessions and usage | `#/metrics` | Where tokens go and where agents struggle |
+| Discovery | `#/discovery` | Discovery records and open questions |
+| Story | `#/story/<id>` | One story: what is left until Done, with its evidence, tasks and sessions |
 | Task | `#/story/<id>/<task>` | A panel inside the story view |
-| Sessions and usage | `#/metrics` | Later, with session records |
-| Discovery | `#/discovery` | Later |
 
-**Backlog.** A board with the columns Draft, Ready, In progress, In review and Done. Blocked stories sit in Ready, dimmed, with a badge naming the story that blocks them. Cancelled stories are hidden unless asked for. Each card shows:
+**Overview.** The landing page.
+- A strip with the stories by status, the ACs by state, and four counts: needs attention, working now, ready to start, in review.
+- **Needs attention**: one ranked list, derived from the export in the browser. In order:
+  1. inactive assignments;
+  2. errors found by `pf validate`;
+  3. assignments that expire within 15 minutes;
+  4. stories that only wait for sign-off;
+  5. tasks with a pull request waiting for review;
+  6. stories with ACs that are reported but not verified;
+  7. stories that are ready or under way with open questions;
+  8. warnings from `pf validate`.
+
+  An item names the `pf` command that resolves it, with a button to copy it. The interface stays read-only: it says what to run.
+- **Working now**: one card per live assignment with the driver, agent, host, impacted areas, any accepted overlap, and a bar showing how much of the assignment's time is used.
+- **Ready to start**: the tasks an agent can be given now, by story priority and then by how many tasks each unblocks, with a warning on those that share an impacted area with work in progress.
+- **Recent activity**: the project factory's commits, grouped by day, with repeats merged.
+
+**Stories.** A board with the columns Draft, Ready, Blocked, In progress, In review and Done; the board can also be grouped by priority, repo or driver. Cancelled stories are hidden unless asked for. Each card shows:
 - ID, title and priority;
-- a bar with one segment per task, coloured by task status;
-- AC states: verified, reported, none;
-- the driver and agent of each live assignment;
-- tokens used so far, and a warning if an assignment is inactive.
+- a bar of the tasks by status, and how many are closed;
+- how many ACs are verified;
+- the driver and agent of each assignment, an inactive one marked as such;
+- the stories that block it, open questions, tokens used and the last activity.
 
-Filters: text, status, repo, impacted area, driver, priority, "has an inactive assignment", "has unverified ACs". The same data is available as a sortable table.
+One search field, and filters added from a menu: status, repo, impacted area, driver, priority, "has an inactive assignment", "has unverified ACs". The same data is available as a sortable table that also shows sessions and friction.
 
-**Dependencies.** A graph laid out left to right. A node is a story; opening it shows its tasks inside. Edges are `depends_on` between stories and `blocked_by` between tasks. Colour shows status. Assigned tasks carry the driver's name and the agent. Tasks that are ready to start are marked, with a warning on those that share an impacted area with a task in progress. Selecting a node highlights everything it waits on and everything that waits on it. Done stories with nothing waiting on them are hidden by default.
+**Dependencies.** A graph of stories, fitted to the canvas. A node is a story with its task bar; expanding it shows its tasks inside. Edges are `depends_on` between stories and `blocked_by` between tasks.
+- Each unfinished story shows how many stories wait on it, and the longest chain of unfinished stories is drawn stronger.
+- Selecting a node highlights everything it waits on and everything that waits on it, and lists both.
+- Assigned tasks carry the driver and the agent. Tasks that are ready to start are marked, with a warning on those that share an impacted area with a task in progress.
+- Stories with no dependency either way are listed beside the canvas. Done and cancelled stories are hidden by default.
 
-**Active.** Three lists and a feed:
-- live assignments: story and task, driver, agent, host, impacted areas and any accepted overlap, how long assigned, time to expiry;
-- inactive assignments: who, and since when;
-- in review: tasks with an open PR, the PR's state and age;
-- recent activity, from the project factory's commit subjects.
+**Sessions and usage.** Token counts only; no money anywhere.
+- Headline numbers: tokens, sessions and the share completed, active time, tokens per done story, ready-to-done time.
+- Findings: a few plain sentences computed from the numbers, such as the story with the largest share of tokens or the session with the most friction. A finding appears only when the data supports it.
+- Tokens by agent (input, output, cache read, cache write, reasoning), by story and by driver; tokens and friction over time; friction by kind; sessions by outcome; ready-to-done time per story.
+- A sortable, filterable table of every session.
 
-**Story.** Status, then the Definition of Ready and the Definition of Done as checklists with each item passed or failed. Below:
-- ACs, each with its evidence: the agent completion report items and the verified items, linking to the commit, PR or artifact;
-- tasks with status, assignment, impacted areas, PRs, and a small graph of `blocked_by`;
-- sessions: agent, tokens, duration, outcome, friction counts, session notes, plan;
-- linked discovery records, the story text, and a timeline.
+**Discovery.** Every open question in the project, grouped by story, with stories that are ready or under way first. Below, the discovery records as a list with search and a filter by kind, and the selected record with its stakeholders, the stories that cite it, and its text.
 
-The first version has Backlog, Dependencies, Active and Story with tasks, assignments and PRs. The session and evidence panels fill in as those records start to exist.
+**Story.** A header with status, priority, repos, tokens, sessions, and who created, readied and signed off the story. Then "Left until Done": the Definition of Done as four checks, each with a count (for a draft story, the Definition of Ready instead). The rest is in tabs:
+- **Acceptance**: one row per AC with its state, the tasks that cover it, the agent completion report and the verified evidence. A row opens to show every evidence item, linking to the commit, PR or artifact.
+- **Tasks**: status, what each covers and waits on, assignment, impacted areas with overlaps, PRs. Selecting a task opens its panel: text, assignment details, sessions, and the command to start or take over the task when one applies.
+- **Sessions**: one row per session with driver, agent, outcome, active time, tokens, friction and rating. A row opens to the tokens per agent, friction by kind, code facts, session notes and the plan.
+- **Timeline**, **Story text**, and the cited **Discovery** records.
 
 ## 14. Components to build
 
@@ -530,13 +563,13 @@ The toolkit is one Bun workspace with the packages `schema`, `core` (store, assi
 | 8 | Exporter | Section 12 | 4 |
 | 9 | CI template | `validate.yml`, installed by `init`. It assumes `pf` is on the runner's path; installing it there depends on how the binary is distributed | 5 |
 | 10 | Code-repo verifier | `pf evidence verify` and the `pf-verify.yml` workflow installed by `link --ci`: runs after merge and writes verified evidence for automated ACs | 5 |
-| 11 | Web interface | Sections 13.1 and 13.3, and the browser side of 13.2 | 8 |
+| 11 | Web interface | Sections 13.1, 13.3 and 13.4, and the browser side of 13.2 | 8 |
 | 12 | Local server | `serve`: site, export and change feed on localhost; watches the managed clone and polls the remote | 8, 11 |
 
 Suggested order:
 
 1. **Coordination**: components 1 to 5 and 7, without sessions or evidence. Result: agents on several machines can pick, start, split and finish tasks.
-2. **Export and web interface**: components 8, 11 and 12 with the Backlog, Dependencies, Active and Story views. Result: each developer can see the backlog and the work in progress, live, on their own machine.
+2. **Export and web interface**: components 8, 11 and 12 with the Overview, Stories, Dependencies, Discovery and Story views. Result: each developer can see the backlog and the work in progress, live, on their own machine.
 3. **Session records**: component 6 for Claude Code and omp, then Codex, then Copilot; the session panels and the Sessions and usage view.
 4. **Evidence**: evidence commands, agent completion reports, the Definition of Done, component 10, and the evidence panels.
 
@@ -558,7 +591,7 @@ Requires Bun 1.4 and git.
 | `bun run typecheck` | Type-check every package |
 | `bun test` | Unit and integration tests, against local bare git remotes in temp directories |
 | `bun run e2e` | Three drivers take a story from creation to sign-off through the real CLI, including the race for one task, an overlap, a take over, and a schema check of the export |
-| `bun run test:web` | Build the web interface and check the four views in Chromium against `pf serve`; rewrites `docs/screenshots/`. Before the first run, install the browser into the repo with `PLAYWRIGHT_BROWSERS_PATH=0 bunx playwright install chromium` |
+| `bun run test:web` | Build the web interface and check every view and the frame in Chromium against `pf serve`; rewrites `docs/screenshots/`. Before the first run, install the browser into the repo with `PLAYWRIGHT_BROWSERS_PATH=0 bunx playwright install chromium` |
 | `bun run build:bin` | Build the single binary `dist/pf`, with the web interface inside it |
 | `bun run demo` | Create a sample project factory in a temp directory and open the web interface on it |
 

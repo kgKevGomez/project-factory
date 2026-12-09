@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildSample } from "../sample/index.ts";
-import { buildGraph, relatedNodes, visibleStories } from "./graph.ts";
-import { layoutGraph } from "./layout.ts";
+import { blocksCount, buildGraph, chainEdgeKeys, closedTasks, criticalChain, relatedNodes, taskSegments, unconnectedStories, visibleStories } from "./graph.ts";
+import { fitView, layoutGraph } from "./layout.ts";
 
 const { project } = buildSample(new Date("2026-12-09T12:00:00Z"));
 
@@ -62,9 +62,9 @@ test("a task in a story with no dependencies is unrelated to other stories", () 
   expect([...relatedNodes(m, "s-6f06/t3")].sort()).toEqual(["s-6f06", "s-6f06/t1", "s-6f06/t3"]);
 });
 
-test("the layered layout runs left to right and keeps tasks inside their story", () => {
+test("the layered layout runs left to right and leaves unconnected stories out", () => {
   const m = buildGraph(project, false);
-  const l = layoutGraph(m);
+  const l = layoutGraph(m, new Set());
   const box = (id: string) => l.stories.get(id)?.box;
   const a = box("s-7a07");
   const b = box("s-5e05");
@@ -72,14 +72,80 @@ test("the layered layout runs left to right and keeps tasks inside their story",
   if (!a || !b || !c) throw new Error("missing layout");
   expect(a.x + a.w).toBeLessThan(b.x);
   expect(b.x + b.w).toBeLessThan(c.x);
-  for (const s of m.stories) {
-    const sl = l.stories.get(s.id);
-    if (!sl) throw new Error(s.id);
-    for (const t of sl.tasks.boxes.values()) {
-      expect(t.x + t.w).toBeLessThanOrEqual(sl.box.w);
-      expect(t.y + t.h).toBeLessThanOrEqual(sl.box.h);
-    }
-  }
+  expect(l.stories.has("s-d001")).toBe(false);
+  expect(l.stories.has("s-6f06")).toBe(false);
   expect(l.edges.length).toBe(m.storyEdges.length);
   expect(Number.isFinite(l.width) && Number.isFinite(l.height)).toBe(true);
+});
+
+test("an expanded story grows to hold its tasks, collapsed ones stay one box", () => {
+  const m = buildGraph(project, false);
+  const collapsed = layoutGraph(m, new Set());
+  const open = layoutGraph(m, new Set(["s-5e05"]));
+  expect(collapsed.stories.get("s-5e05")?.tasks).toBeNull();
+  const sl = open.stories.get("s-5e05");
+  if (!sl?.tasks) throw new Error("not expanded");
+  expect(sl.box.h).toBeGreaterThan(collapsed.stories.get("s-5e05")?.box.h ?? 0);
+  expect(open.stories.get("s-4d04")?.tasks).toBeNull();
+  for (const t of sl.tasks.boxes.values()) {
+    expect(t.x).toBeGreaterThanOrEqual(0);
+    expect(t.x + t.w).toBeLessThanOrEqual(sl.box.w);
+    expect(t.y + t.h).toBeLessThanOrEqual(sl.box.h);
+  }
+});
+
+test("top to bottom layout stacks ranks vertically", () => {
+  const l = layoutGraph(buildGraph(project, false), new Set(), "TB");
+  const a = l.stories.get("s-7a07")?.box;
+  const b = l.stories.get("s-5e05")?.box;
+  if (!a || !b) throw new Error("missing layout");
+  expect(a.y + a.h).toBeLessThan(b.y);
+});
+
+test("stories with no dependency either way are unconnected", () => {
+  const ids = unconnectedStories(buildGraph(project, false)).map((s) => s.id).sort();
+  expect(ids).toEqual(["s-3c03", "s-6f06", "s-d001"]);
+});
+
+test("blocksCount counts unfinished stories that wait on a story, transitively", () => {
+  const m = buildGraph(project, false);
+  expect(blocksCount(m, "s-7a07")).toBe(0);
+  expect(blocksCount(m, "s-8d08")).toBe(1);
+  expect(blocksCount(m, "s-5e05")).toBe(2);
+  expect(blocksCount(m, "s-fa0f")).toBe(0);
+  expect(blocksCount(buildGraph(project, true), "s-9c09")).toBe(0);
+});
+
+test("the critical chain is the longest run of unfinished stories", () => {
+  const m = buildGraph(project, false);
+  const chain = criticalChain(m);
+  expect(chain).toEqual(["s-5e05", "s-4d04", "s-fa0f"]);
+  expect([...chainEdgeKeys(chain)]).toEqual(["s-5e05>s-4d04", "s-4d04>s-fa0f"]);
+  expect(criticalChain(buildGraph({ stories: project.stories.filter((s) => s.id === "s-d001") }, false))).toEqual([]);
+});
+
+test("a chain ends where the stories are finished", () => {
+  const p = structuredClone(project);
+  const s5 = p.stories.find((s) => s.id === "s-5e05");
+  if (!s5) throw new Error("sample changed");
+  s5.status = "done";
+  expect(criticalChain(buildGraph(p, true))).toEqual(["s-4d04", "s-fa0f"]);
+});
+
+test("task segments and closed count follow the effective status", () => {
+  const s5 = project.stories.find((s) => s.id === "s-5e05");
+  if (!s5) throw new Error("sample changed");
+  const now = Date.parse("2026-12-09T12:00:00Z");
+  const segs = taskSegments(s5.tasks, now);
+  expect(segs.reduce((n, x) => n + x.count, 0)).toBe(s5.tasks.length);
+  expect(closedTasks(s5.tasks)).toBe(s5.tasks.filter((t) => t.status === "done" || t.status === "dropped").length);
+});
+
+test("fitView centres, never scales above 1 and never below the minimum", () => {
+  expect(fitView(400, 200, { w: 1000, h: 600 }, 0.9, 24)).toEqual({ k: 1, x: 300, y: 200 });
+  const small = fitView(2000, 300, { w: 1000, h: 600 }, 0.9, 24);
+  expect(small.k).toBe(0.9);
+  expect(small.x).toBe(24);
+  expect(small.y).toBe(165);
+  expect(fitView(1000, 600, { w: 1000, h: 600 }, 0.5, 24).k).toBeCloseTo(0.92, 2);
 });

@@ -1,4 +1,5 @@
 import type { ExportAssignment, ProjectExport, StoryStatus, StorySummary } from "@pf/schema";
+import { frictionTotal } from "./friction.ts";
 import { effectiveTaskStatus, isInactiveAt } from "./time.ts";
 
 export interface Filters {
@@ -83,12 +84,80 @@ export function matchesFilters(
   return true;
 }
 
-export const BOARD_COLUMNS = ["draft", "ready", "in_progress", "in_review", "done"] as const;
+export const BOARD_COLUMNS = ["draft", "ready", "blocked", "in_progress", "in_review", "done"] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number] | "cancelled";
 
-/** Blocked stories sit in Ready. */
+/** Every status is its own column. */
 export function columnOf(status: StoryStatus): BoardColumn {
-  return status === "blocked" ? "ready" : status;
+  return status;
+}
+
+export const COLUMN_LABEL: Record<BoardColumn, string> = {
+  draft: "Draft",
+  ready: "Ready",
+  blocked: "Blocked",
+  in_progress: "In progress",
+  in_review: "In review",
+  done: "Done",
+  cancelled: "Cancelled",
+};
+
+export const GROUP_BYS = ["status", "priority", "repo", "driver"] as const;
+export type GroupBy = (typeof GROUP_BYS)[number];
+
+export function groupByFromQuery(value: string | undefined): GroupBy {
+  return GROUP_BYS.find((g) => g === value) ?? "status";
+}
+
+export interface StoryGroup {
+  key: string;
+  label: string;
+  /** Set when the group is a status column. */
+  status?: BoardColumn;
+  stories: StorySummary[];
+}
+
+export const NO_ASSIGNMENT = "No assignment";
+export const NO_REPO = "No repo";
+
+/** A story sits in one group: its first repo, its first assignment's driver. */
+export function groupValue(story: StorySummary, assignments: readonly ExportAssignment[], by: Exclude<GroupBy, "status">): string {
+  switch (by) {
+    case "priority": return `P${story.priority}`;
+    case "repo": return story.repos[0] ?? NO_REPO;
+    case "driver": return assignments.find((a) => a.story === story.id)?.driver ?? NO_ASSIGNMENT;
+  }
+}
+
+/**
+ * Board groups. By status the columns are fixed (cancelled only when `withCancelled`); other groupings list the values that occur.
+ * Inside a group stories are ordered by priority, then id.
+ */
+export function groupStories(
+  stories: readonly StorySummary[],
+  assignments: readonly ExportAssignment[],
+  by: GroupBy,
+  withCancelled: boolean,
+): StoryGroup[] {
+  const ordered = sortStories([...stories], "priority", "asc");
+  if (by === "status") {
+    const cols: BoardColumn[] = withCancelled ? [...BOARD_COLUMNS, "cancelled"] : [...BOARD_COLUMNS];
+    return cols.map((c) => ({ key: c, label: COLUMN_LABEL[c], status: c, stories: ordered.filter((s) => columnOf(s.status) === c) }));
+  }
+  const groups = new Map<string, StorySummary[]>();
+  for (const s of ordered) {
+    const v = groupValue(s, assignments, by);
+    const list = groups.get(v);
+    if (list) list.push(s);
+    else groups.set(v, [s]);
+  }
+  const last = by === "driver" ? NO_ASSIGNMENT : by === "repo" ? NO_REPO : null;
+  const keys = [...groups.keys()].sort((a, b) => {
+    if (a === last) return 1;
+    if (b === last) return -1;
+    return by === "priority" ? Number(a.slice(1)) - Number(b.slice(1)) : a.localeCompare(b);
+  });
+  return keys.map((k) => ({ key: k, label: k, stories: groups.get(k) ?? [] }));
 }
 
 export interface FilterOptions {
@@ -116,18 +185,19 @@ export function filterOptions(project: ProjectExport): FilterOptions {
   return { repos: sort(repos), areas: sort(areas), drivers: sort(drivers), priorities: [...priorities].sort((a, b) => a - b) };
 }
 
-export type SortKey = "id" | "title" | "status" | "priority" | "tasks" | "acs" | "tokens" | "activity";
+export type SortKey = "title" | "status" | "priority" | "tasks" | "acs" | "tokens" | "sessions" | "friction" | "activity";
 
 export function sortStories(stories: StorySummary[], key: SortKey, dir: "asc" | "desc"): StorySummary[] {
   const value = (s: StorySummary): string | number => {
     switch (key) {
-      case "id": return s.id;
       case "title": return s.title.toLowerCase();
       case "status": return s.status;
       case "priority": return s.priority;
       case "tasks": return s.tasks.length === 0 ? 0 : s.tasks.filter((t) => t.status === "done" || t.status === "dropped").length / s.tasks.length;
       case "acs": return s.ac_states.verified;
       case "tokens": return s.tokens.total;
+      case "sessions": return s.session_count;
+      case "friction": return frictionTotal(s.friction);
       case "activity": return s.last_activity ?? "";
     }
   };

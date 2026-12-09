@@ -5,8 +5,8 @@ import { S, sample, url, workDir } from "./support.ts";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
-test("a new assignment on the remote appears on the Active view without a reload", async ({ page }) => {
-  await page.goto(`${url()}/#/active`);
+test("a new assignment on the remote appears on the Overview without a reload", async ({ page }) => {
+  await page.goto(`${url()}/#/overview`);
   await expect(page.getByTestId(`active-assignment-${S.progress}-t2`)).toBeVisible();
   const target = page.getByTestId(`active-assignment-${S.progress}-t4`);
   await expect(target).toHaveCount(0);

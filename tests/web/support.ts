@@ -1,6 +1,15 @@
 import { resolve } from "node:path";
+import { expect, type Page } from "@playwright/test";
 
-export const screenshots = resolve(import.meta.dirname, "..", "..", "docs", "screenshots");
+const screenshots = resolve(import.meta.dirname, "..", "..", "docs", "screenshots");
+
+/** A screenshot for docs/screenshots, taken once everything has loaded and with animations at their end state. */
+export async function shot(page: Page, name: string, fullPage = true): Promise<void> {
+  await expect(page.getByText("Loading...")).toHaveCount(0);
+  // The sidebar and top bar stick to the window, so a full-page picture is taken from the top of the page.
+  if (fullPage) await page.evaluate("window.scrollTo(0, 0)");
+  await page.screenshot({ path: `${screenshots}/${name}.png`, fullPage, animations: "disabled" });
+}
 
 export const url = (): string => {
   const u = process.env.PF_WEB_URL;

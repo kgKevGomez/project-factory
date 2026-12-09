@@ -246,7 +246,7 @@ function metrics(state: FactoryState, stories: StoryRecord[], d: Derived, at: Da
   const byDriver = new Map<string, number>();
   const byOutcome: Record<string, number> = {};
   const tokensByStory: Metrics["tokens_by_story"] = [];
-  const friction: Metrics["friction_by_session"] = [];
+  const sessionRows: Metrics["sessions"] = [];
   const readyToDone: Metrics["ready_to_done_seconds"] = [];
   const unverified: string[] = [];
   for (const s of stories) {
@@ -256,7 +256,18 @@ function metrics(state: FactoryState, stories: StoryRecord[], d: Derived, at: Da
       storyTotal += total;
       byDriver.set(sess.driver, (byDriver.get(sess.driver) ?? 0) + total);
       byOutcome[sess.outcome] = (byOutcome[sess.outcome] ?? 0) + 1;
-      friction.push({ session: sess.id, story: s.front.id, ended_at: sess.ended_at, friction: sess.friction });
+      sessionRows.push({
+        session: sess.id,
+        story: s.front.id,
+        task: sess.task,
+        driver: sess.driver,
+        model: sess.model,
+        outcome: sess.outcome,
+        ended_at: sess.ended_at,
+        active_seconds: sess.active_seconds,
+        tokens: total,
+        friction: sess.friction,
+      });
       for (const m of sess.models) {
         const cur = byModel.get(m.model) ?? { model: m.model, requests: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, reasoning: 0 };
         cur.requests += m.requests;
@@ -275,14 +286,14 @@ function metrics(state: FactoryState, stories: StoryRecord[], d: Derived, at: Da
     }
     if (s.front.acceptance.some((ac) => d.acState(s.front.id, ac.id) === "reported")) unverified.push(s.front.id);
   }
-  friction.sort((a, b) => cmp(a.ended_at ?? "", b.ended_at ?? "") || cmp(a.session, b.session));
+  sessionRows.sort((a, b) => cmp(a.ended_at ?? "", b.ended_at ?? "") || cmp(a.session, b.session));
   return {
     tokens_by_model: [...byModel.values()].sort((a, b) => cmp(a.model, b.model)),
     tokens_by_story: tokensByStory,
     tokens_by_driver: [...byDriver].map(([driver, total]) => ({ driver, total })).sort((a, b) => cmp(a.driver, b.driver)),
     ready_to_done_seconds: readyToDone,
     sessions_by_outcome: byOutcome,
-    friction_by_session: friction,
+    sessions: sessionRows,
     stories_with_unverified_acs: unverified,
     inactive_assignments: state.assignments.filter((a) => a.payload.task !== PLANNING_TASK && exportAssignment(a, at).inactive).length,
   };

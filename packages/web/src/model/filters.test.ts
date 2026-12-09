@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { frictionTotal } from "./friction.ts";
 import { buildSample } from "../sample/index.ts";
-import { NO_FILTERS, columnOf, filterOptions, filtersFromQuery, filtersToQuery, matchesFilters, sortStories, type Filters } from "./filters.ts";
+import { NO_FILTERS, columnOf, groupByFromQuery, groupStories, filterOptions, filtersFromQuery, filtersToQuery, matchesFilters, sortStories, type Filters } from "./filters.ts";
 
 const AT = new Date("2026-12-09T12:00:00Z");
 const NOW = AT.getTime();
@@ -72,9 +73,32 @@ test("filters survive a query round trip with only non-default values", () => {
   expect(filtersToQuery(NO_FILTERS)).toEqual({});
 });
 
-test("blocked stories sit in the Ready column", () => {
-  expect(columnOf("blocked")).toBe("ready");
+test("every status is its own column, blocked included", () => {
+  expect(columnOf("blocked")).toBe("blocked");
   expect(columnOf("in_progress")).toBe("in_progress");
+});
+
+test("status groups are the six fixed columns, cancelled only when asked", () => {
+  const live = project.stories.filter((s) => s.status !== "cancelled");
+  const groups = groupStories(live, project.assignments, "status", false);
+  expect(groups.map((g) => g.key)).toEqual(["draft", "ready", "blocked", "in_progress", "in_review", "done"]);
+  expect(groups.find((g) => g.key === "blocked")?.stories.map((s) => s.id).sort()).toEqual(["s-4d04", "s-fa0f"]);
+  const all = groupStories(project.stories, project.assignments, "status", true);
+  expect(all.at(-1)?.key).toBe("cancelled");
+  expect(all.at(-1)?.stories.map((s) => s.id)).toEqual(["s-ca0a"]);
+});
+
+test("other groupings put each story in exactly one group, unassigned last", () => {
+  const byDriver = groupStories(project.stories, project.assignments, "driver", true);
+  expect(byDriver.at(-1)?.label).toBe("No assignment");
+  expect(byDriver.flatMap((g) => g.stories).length).toBe(project.stories.length);
+  expect(new Set(byDriver.flatMap((g) => g.stories.map((s) => s.id))).size).toBe(project.stories.length);
+  expect(byDriver.find((g) => g.label === "ana@acme.com")?.stories.map((s) => s.id)).toEqual(["s-6f06"]);
+  const byPriority = groupStories(project.stories, project.assignments, "priority", true);
+  expect(byPriority.map((g) => g.label)).toEqual(["P0", "P1", "P2", "P3", "P4"]);
+  expect(groupStories(project.stories, project.assignments, "repo", true).flatMap((g) => g.stories).length).toBe(project.stories.length);
+  expect(groupByFromQuery("nonsense")).toBe("status");
+  expect(groupByFromQuery("repo")).toBe("repo");
 });
 
 test("filter options come from stories, tasks, areas and assignments", () => {
@@ -90,4 +114,12 @@ test("sorting is by key and direction, ties by priority then id", () => {
   expect(sortStories(project.stories, "priority", "desc")[0]?.id).toBe("s-ca0a");
   expect(sortStories(project.stories, "tokens", "desc")[0]?.id).toBe("s-5e05");
   expect(sortStories(project.stories, "title", "asc")[0]?.title).toBe("Audit log for invoice edits");
+});
+
+test("sorting by sessions and friction uses the story's counters", () => {
+  const bySessions = sortStories(project.stories, "sessions", "desc");
+  expect(bySessions[0]?.session_count).toBe(Math.max(...project.stories.map((s) => s.session_count)));
+  const byFriction = sortStories(project.stories, "friction", "desc");
+  expect(frictionTotal(byFriction[0]!.friction)).toBe(Math.max(...project.stories.map((s) => frictionTotal(s.friction))));
+  expect(frictionTotal({ human_turns: 1, interruptions: 2, tool_errors: 3, permission_denials: 4, compactions: 5, fail_loops: 6 })).toBe(21);
 });

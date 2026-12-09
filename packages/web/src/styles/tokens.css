@@ -1,0 +1,138 @@
+/*
+ * Design tokens. Every colour, size, radius and font in the interface comes from here;
+ * view stylesheets use these variables and never a raw colour or font size.
+ * The theme is `data-theme` on <html>, set by prefs.ts ("light" or "dark", the system choice already resolved).
+ */
+:root {
+  color-scheme: light;
+
+  /* surfaces and text */
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f2f2f4;
+  --surface-3: #e7e7eb;
+  --border: #e3e3e8;
+  --border-strong: #cdcdd5;
+  --text: #17171c;
+  --text-2: #4a4a55;
+  --muted: #6e6e7a;
+  --ink: #17171c;
+  --ink-contrast: #ffffff;
+  --link: #2458e6;
+  --focus: #2458e6;
+  --overlay: rgba(16, 16, 24, 0.32);
+
+  /* status colours, one per status, the same in every view; all readable as text on --surface */
+  --c-draft: #6e6e7a;
+  --c-ready: #2458e6;
+  --c-open: #2458e6;
+  --c-blocked: #b25a06;
+  --c-in_progress: #0b7a70;
+  --c-assigned: #0b7a70;
+  --c-inactive: #d02b20;
+  --c-in_review: #7440d8;
+  --c-done: #1a8040;
+  --c-dropped: #9a9aa6;
+  --c-cancelled: #9a9aa6;
+
+  /* meaning, for things that are not a status */
+  --ok: var(--c-done);
+  --warn: var(--c-blocked);
+  --danger: var(--c-inactive);
+  --info: var(--c-ready);
+
+  /* chart series */
+  --s-1: #2458e6;
+  --s-2: #0b9488;
+  --s-3: #7440d8;
+  --s-4: #cf3f86;
+  --s-5: #c27a0a;
+  --s-6: #8a8a96;
+
+  --flash: rgba(250, 204, 21, 0.45);
+  --shadow-sm: 0 1px 2px rgba(16, 16, 24, 0.05);
+  --shadow-md: 0 4px 14px rgba(16, 16, 24, 0.08), 0 1px 3px rgba(16, 16, 24, 0.06);
+  --shadow-lg: 0 18px 48px rgba(16, 16, 24, 0.18), 0 2px 8px rgba(16, 16, 24, 0.08);
+
+  /* type: five sizes, three weights */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --fs-2xl: 24px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --lh: 1.5;
+  --lh-tight: 1.25;
+
+  /* space: a 4px scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 10px;
+  --r-full: 999px;
+
+  --ctl-h: 30px;
+  --row-h: 36px;
+  --sidebar-w: 216px;
+  --topbar-h: 52px;
+  --page-max: 1320px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 140ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0e0e11;
+  --surface: #16161a;
+  --surface-2: #1e1e24;
+  --surface-3: #2a2a32;
+  --border: #26262e;
+  --border-strong: #3a3a45;
+  --text: #ececf1;
+  --text-2: #b7b7c2;
+  --muted: #8c8c99;
+  --ink: #ececf1;
+  --ink-contrast: #16161a;
+  --link: #7ea2ff;
+  --focus: #7ea2ff;
+  --overlay: rgba(0, 0, 0, 0.55);
+
+  --c-draft: #8c8c99;
+  --c-ready: #6f9bff;
+  --c-open: #6f9bff;
+  --c-blocked: #f0a840;
+  --c-in_progress: #2fcbb8;
+  --c-assigned: #2fcbb8;
+  --c-inactive: #ff7366;
+  --c-in_review: #a98bf5;
+  --c-done: #4cc974;
+  --c-dropped: #666672;
+  --c-cancelled: #666672;
+
+  --s-1: #6f9bff;
+  --s-2: #2fcbb8;
+  --s-3: #a98bf5;
+  --s-4: #f07ab0;
+  --s-5: #f0a840;
+  --s-6: #8c8c99;
+
+  --flash: rgba(250, 204, 21, 0.28);
+  --shadow-sm: none;
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.6);
+}

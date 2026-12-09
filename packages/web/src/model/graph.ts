@@ -1,4 +1,5 @@
-import type { ProjectExport, StorySummary, TaskSummary } from "@pf/schema";
+import type { ProjectExport, StorySummary, TaskStatus, TaskSummary } from "@pf/schema";
+import { effectiveTaskStatus } from "./time.ts";
 
 export interface Edge {
   from: string;
@@ -108,4 +109,98 @@ export function relatedNodes(model: GraphModel, id: string): Set<string> {
   const slash = id.indexOf("/");
   if (slash !== -1) out.add(id.slice(0, slash));
   return out;
+}
+
+const FINISHED = new Set(["done", "cancelled"]);
+
+/** True when work on the story is still to do. */
+export function isUnfinished(story: Pick<StorySummary, "status">): boolean {
+  return !FINISHED.has(story.status);
+}
+
+/** Stories that have no dependency edge in either direction among the shown stories. */
+export function unconnectedStories(model: GraphModel): GraphStoryNode[] {
+  const linked = new Set<string>();
+  for (const e of model.storyEdges) {
+    linked.add(e.from);
+    linked.add(e.to);
+  }
+  return model.stories.filter((s) => !linked.has(s.id));
+}
+
+/** How many unfinished stories wait on this one, directly or through others. Zero once the story itself is finished. */
+export function blocksCount(model: GraphModel, id: string): number {
+  const self = model.stories.find((s) => s.id === id);
+  if (!self || !isUnfinished(self.story)) return 0;
+  const open = new Set(model.stories.filter((s) => isUnfinished(s.story)).map((s) => s.id));
+  let n = 0;
+  for (const d of model.downstream(id)) if (open.has(d)) n++;
+  return n;
+}
+
+/**
+ * The longest chain of unfinished stories linked by dependencies, first to last, or an empty list when no two
+ * unfinished stories depend on each other. Ties go to the chain that starts with the lowest story ID.
+ */
+export function criticalChain(model: GraphModel): string[] {
+  const open = new Set(model.stories.filter((s) => isUnfinished(s.story)).map((s) => s.id));
+  const next = new Map<string, string[]>();
+  for (const e of model.storyEdges) {
+    if (open.has(e.from) && open.has(e.to)) next.set(e.from, [...(next.get(e.from) ?? []), e.to]);
+  }
+  const best = new Map<string, string[]>();
+  const visiting = new Set<string>();
+  const longest = (id: string): string[] => {
+    const known = best.get(id);
+    if (known) return known;
+    if (visiting.has(id)) return [id];
+    visiting.add(id);
+    let tail: string[] = [];
+    for (const n of [...(next.get(id) ?? [])].sort()) {
+      const c = longest(n);
+      if (c.length > tail.length) tail = c;
+    }
+    visiting.delete(id);
+    const chain = [id, ...tail];
+    best.set(id, chain);
+    return chain;
+  };
+  let out: string[] = [];
+  for (const id of [...open].sort()) {
+    const c = longest(id);
+    if (c.length > out.length) out = c;
+  }
+  return out.length >= 2 ? out : [];
+}
+
+/** `from>to` keys of the edges along `chain`. */
+export function chainEdgeKeys(chain: readonly string[]): Set<string> {
+  const keys = new Set<string>();
+  for (let i = 1; i < chain.length; i++) keys.add(`${chain[i - 1]}>${chain[i]}`);
+  return keys;
+}
+
+export interface TaskSegment {
+  status: TaskStatus;
+  count: number;
+}
+
+const TASK_ORDER: readonly TaskStatus[] = ["done", "in_review", "assigned", "inactive", "open", "blocked", "dropped"];
+
+/** Task counts by effective status, in the order the task bar draws them. Statuses with no task are left out. */
+export function taskSegments(tasks: readonly TaskSummary[], nowMs: number): TaskSegment[] {
+  const counts = new Map<TaskStatus, number>();
+  for (const t of tasks) {
+    const s = effectiveTaskStatus(t, nowMs);
+    counts.set(s, (counts.get(s) ?? 0) + 1);
+  }
+  return TASK_ORDER.flatMap((status) => {
+    const count = counts.get(status) ?? 0;
+    return count > 0 ? [{ status, count }] : [];
+  });
+}
+
+/** Tasks that are finished for good: done or dropped. */
+export function closedTasks(tasks: readonly TaskSummary[]): number {
+  return tasks.filter((t) => t.status === "done" || t.status === "dropped").length;
 }

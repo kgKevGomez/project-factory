@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TaskSummary } from "@pf/schema";
-import { EXPIRY_GRACE_MS, assignmentPhase, countdownText, effectiveTaskStatus, formatDuration, isInactiveAt, isStale, formatTokens } from "./time.ts";
+import { EXPIRY_GRACE_MS, assignmentPhase, countdownText, effectiveTaskStatus, formatDuration, isInactiveAt, isStale, formatTokens, agoShort } from "./time.ts";
 
 const EXPIRES = "2026-12-09T12:00:00Z";
 const T = Date.parse(EXPIRES);
@@ -51,4 +51,13 @@ test("formatting helpers", () => {
 test("data is stale after twenty minutes", () => {
   expect(isStale("2026-12-09T12:00:00Z", Date.parse("2026-12-09T12:20:00Z"))).toBe(false);
   expect(isStale("2026-12-09T12:00:00Z", Date.parse("2026-12-09T12:20:01Z"))).toBe(true);
+});
+
+test("the short relative time uses one unit", () => {
+  const now = Date.parse("2026-12-09T12:00:00Z");
+  expect(agoShort("2026-12-09T11:59:30Z", now)).toBe("just now");
+  expect(agoShort("2026-12-09T11:48:10Z", now)).toBe("11m ago");
+  expect(agoShort("2026-12-09T08:10:00Z", now)).toBe("3h ago");
+  expect(agoShort("2026-12-04T11:00:00Z", now)).toBe("5d ago");
+  expect(agoShort("2026-12-09T12:00:01Z", now)).toBe("in the future");
 });

@@ -1,0 +1,67 @@
+.stories { gap: var(--sp-4); }
+
+/* toolbar: one row */
+.stories-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.stories-toolbar .search { position: relative; display: block; width: 240px; flex: none; }
+.stories-toolbar .search .icon { position: absolute; left: var(--sp-3); top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.stories-toolbar .search .input { width: 100%; padding-left: var(--sp-8); }
+.filter-chip { gap: var(--sp-1); padding-right: var(--sp-1); height: 24px; }
+.filter-chip button { display: inline-flex; border: none; background: none; padding: 2px; border-radius: var(--r-sm); color: var(--muted); }
+.filter-chip button:hover { color: var(--text); background: var(--surface-3); }
+
+/* popover menu */
+.menu-root { position: relative; }
+.menu {
+  position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: 20; width: 280px; max-height: 360px; overflow-y: auto;
+  padding: var(--sp-1); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-md);
+  display: flex; flex-direction: column;
+}
+.menu-item {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 28px; padding: var(--sp-1) var(--sp-2); text-align: left;
+  border: none; background: none; border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-md);
+}
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); }
+.menu-item .icon { color: var(--text-2); }
+.menu-back { gap: var(--sp-3); }
+.menu-sep { height: 1px; background: var(--border); margin: var(--sp-1) 0; }
+.menu-empty { padding: var(--sp-2); }
+
+/* board */
+.board-scroll { overflow-x: auto; padding-bottom: var(--sp-2); }
+.board { display: grid; gap: var(--sp-3); align-items: start; }
+.column { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.column-head { display: flex; align-items: center; gap: var(--sp-2); height: 24px; padding: 0 var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.column-head .count { margin-left: auto; }
+.column-cards { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.column-empty { padding: var(--sp-3); border: 1px dashed var(--border-strong); border-radius: var(--r-lg); text-align: center; }
+
+a.story-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
+.story-title {
+  font-size: var(--fs-md); font-weight: var(--fw-medium); line-height: var(--lh-tight); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.story-card .assign { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.story-card .assign .agent { overflow: hidden; }
+.inactive-line { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-tight); color: var(--tone); overflow-wrap: anywhere; }
+.inactive-line .icon { margin-right: var(--sp-1); vertical-align: -2px; }
+.blocked-by { color: color-mix(in srgb, var(--warn) 75%, var(--text-2)); }
+.card-foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.foot-left { flex: 1 1 0; min-width: 0; }
+
+.empty-block { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-8) 0; }
+.empty-block .empty { border: none; }
+
+/* table */
+/* the story column takes the room the other columns leave; they shrink to their content */
+.stories-table td.title-cell { width: 100%; min-width: 160px; max-width: 0; }
+.stories-table th:not(:first-child), .stories-table td:not(.title-cell) { width: 1%; white-space: nowrap; }
+.stories-table .story-cell { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.stories-table .row-title { min-width: 0; color: var(--text); font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stories-table .tasks-cell { gap: var(--sp-2); }
+.stories-table .tasks-bar { width: 40px; flex: none; }
+.stories-table .avatars { display: inline-flex; gap: var(--sp-1); }
+.stories-table th[aria-sort] button { color: var(--text); }
+.stories-table th, .stories-table td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+.stories-table th:first-child, .stories-table td:first-child { padding-left: var(--sp-4); }
+.stories-table th:last-child, .stories-table td:last-child { padding-right: var(--sp-4); }
+.story-card .assign .driver { font-size: var(--fs-sm); }

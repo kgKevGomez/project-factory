@@ -14,6 +14,7 @@ import {
   ModelUsage,
   Nullable,
   Session,
+  SessionOutcome,
   Stamp,
   StoryId,
   TaskClosed,
@@ -134,6 +135,25 @@ export const Problem = T.Object(
 );
 export type Problem = Static<typeof Problem>;
 
+/** One row per session record, for the sessions and usage view. Token counts only, never money. */
+export const SessionMetric = T.Object(
+  {
+    session: T.String(),
+    story: StoryId,
+    task: TaskId,
+    driver: T.String(),
+    /** The session record's model (the agent); null when a human did the work. */
+    model: Nullable(T.String()),
+    outcome: SessionOutcome,
+    ended_at: Nullable(IsoDateTime),
+    active_seconds: Count,
+    tokens: Count,
+    friction: Friction,
+  },
+  strict,
+);
+export type SessionMetric = Static<typeof SessionMetric>;
+
 export const Metrics = T.Object(
   {
     tokens_by_model: T.Array(ModelUsage),
@@ -141,9 +161,7 @@ export const Metrics = T.Object(
     tokens_by_driver: T.Array(T.Object({ driver: T.String(), total: Count }, strict)),
     ready_to_done_seconds: T.Array(T.Object({ story: StoryId, seconds: Count }, strict)),
     sessions_by_outcome: T.Record(T.String(), Count),
-    friction_by_session: T.Array(
-      T.Object({ session: T.String(), story: StoryId, ended_at: Nullable(IsoDateTime), friction: Friction }, strict),
-    ),
+    sessions: T.Array(SessionMetric),
     stories_with_unverified_acs: T.Array(StoryId),
     inactive_assignments: Count,
   },

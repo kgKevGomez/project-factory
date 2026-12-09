@@ -677,7 +677,7 @@
         "tokens_by_driver",
         "ready_to_done_seconds",
         "sessions_by_outcome",
-        "friction_by_session",
+        "sessions",
         "stories_with_unverified_acs",
         "inactive_assignments"
       ],
@@ -799,7 +799,7 @@
             }
           }
         },
-        "friction_by_session": {
+        "sessions": {
           "type": "array",
           "items": {
             "additionalProperties": false,
@@ -807,7 +807,13 @@
             "required": [
               "session",
               "story",
+              "task",
+              "driver",
+              "model",
+              "outcome",
               "ended_at",
+              "active_seconds",
+              "tokens",
               "friction"
             ],
             "properties": {
@@ -817,6 +823,43 @@
               "story": {
                 "pattern": "^s-[0-9a-f]{4,}$",
                 "type": "string"
+              },
+              "task": {
+                "pattern": "^t[1-9][0-9]*$",
+                "type": "string"
+              },
+              "driver": {
+                "type": "string"
+              },
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "const": "completed",
+                    "type": "string"
+                  },
+                  {
+                    "const": "handed_off",
+                    "type": "string"
+                  },
+                  {
+                    "const": "abandoned",
+                    "type": "string"
+                  },
+                  {
+                    "const": "failed",
+                    "type": "string"
+                  }
+                ]
               },
               "ended_at": {
                 "anyOf": [
@@ -828,6 +871,14 @@
                     "type": "null"
                   }
                 ]
+              },
+              "active_seconds": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "tokens": {
+                "minimum": 0,
+                "type": "integer"
               },
               "friction": {
                 "additionalProperties": false,

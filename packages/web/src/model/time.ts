@@ -63,6 +63,18 @@ export function ago(iso: string, nowMs: number): string {
   return `${formatDuration(diff)} ago`;
 }
 
+/** How long ago, in one unit: "just now", "12m ago", "3h ago", "5d ago". For lists, where seconds are noise. */
+export function agoShort(iso: string, nowMs: number): string {
+  const diff = nowMs - parseTime(iso);
+  if (diff < 0) return "in the future";
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
 export function isStale(generatedAt: string, nowMs: number): boolean {
   return nowMs - parseTime(generatedAt) > STALE_AFTER_MS;
 }
@@ -79,8 +91,16 @@ export function formatTokens(n: number): string {
   return String(n);
 }
 
+/** A length of time for reading, not for counting down: "45s", "58m", "1h 4m", "13d", "2d 3h". */
 export function formatSeconds(seconds: number): string {
-  return formatDuration(seconds * 1000);
+  const total = Math.max(0, Math.floor(seconds));
+  const d = Math.floor(total / 86400);
+  const h = Math.floor((total % 86400) / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  if (d > 0) return h > 0 ? `${d}d ${h}h` : `${d}d`;
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  if (m > 0) return `${m}m`;
+  return `${total}s`;
 }
 
 export type StoryTask = StoryExport["tasks"][number];

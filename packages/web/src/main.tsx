@@ -2,8 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { store } from "./data.ts";
-import "./styles.css";
+import { applyTheme } from "./prefs.ts";
+import "./styles/index.css";
 
+applyTheme();
 void store.start();
 const el = document.getElementById("root");
 if (!el) throw new Error("missing #root");

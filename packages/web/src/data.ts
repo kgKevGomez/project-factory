@@ -1,4 +1,4 @@
-import type { ProjectExport, StoryExport } from "@pf/schema";
+import type { DiscoveryExport, ProjectExport, StoryExport } from "@pf/schema";
 import { useEffect, useSyncExternalStore } from "react";
 import { diffProjects, diffStories, emptyProjectChanges, isEmptyChanges, type ProjectChanges, type StoryChanges } from "./model/diff.ts";
 
@@ -18,6 +18,9 @@ export interface Snapshot {
   project: ProjectExport | null;
   stories: Record<string, StoryExport>;
   storyErrors: Record<string, string>;
+  /** Loaded on request, like stories. */
+  discovery: DiscoveryExport | null;
+  discoveryError: string | null;
   /** Set when the last attempt to fetch data failed; the data shown is then older than it looks. */
   error: string | null;
   feed: Feed;
@@ -37,13 +40,25 @@ function union<T>(a: Set<T>, b: Set<T>): Set<T> {
 
 /** Loads the export, follows the change feed (or polls), and keeps what changed so views can highlight it. */
 export class DataStore {
-  private snap: Snapshot = { project: null, stories: {}, storyErrors: {}, error: null, feed: "connecting", hasFeed: false, flash: noFlash() };
+  private snap: Snapshot = {
+    project: null,
+    stories: {},
+    storyErrors: {},
+    discovery: null,
+    discoveryError: null,
+    error: null,
+    feed: "connecting",
+    hasFeed: false,
+    flash: noFlash(),
+  };
   private listeners = new Set<() => void>();
   private config: Config | null = null;
   private base = "";
   private projectText = "";
   private storyText = new Map<string, string>();
   private loaded = new Set<string>();
+  private discoveryText = "";
+  private wantsDiscovery = false;
   private source: EventSource | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -101,7 +116,7 @@ export class DataStore {
   private async poll(): Promise<void> {
     const before = this.snap.project?.generated_at;
     await this.refreshProject();
-    if (this.snap.project?.generated_at !== before) await this.refreshStories([...this.loaded]);
+    if (this.snap.project?.generated_at !== before) await this.refreshLoaded();
   }
 
   private connect(url: string): void {
@@ -115,7 +130,7 @@ export class DataStore {
         this.pollTimer = null;
       }
       this.set({ feed: "live" });
-      void this.refreshProject().then(() => this.refreshStories([...this.loaded]));
+      void this.refreshProject().then(() => this.refreshLoaded());
     });
     source.addEventListener("change", (ev) => {
       let files: string[] = [];
@@ -128,6 +143,7 @@ export class DataStore {
       void this.refreshProject();
       const ids = files.flatMap((f) => /^stories\/(.+)\.json$/.exec(f)?.[1] ?? []);
       void this.refreshStories(ids.filter((id) => this.loaded.has(id)));
+      if (files.includes("discovery.json") && this.wantsDiscovery) void this.refreshDiscovery();
     });
     source.addEventListener("error", () => {
       source.close();
@@ -137,6 +153,29 @@ export class DataStore {
       if (this.retryTimer) clearTimeout(this.retryTimer);
       this.retryTimer = setTimeout(() => this.connect(url), RECONNECT_MS);
     });
+  }
+
+  /** Everything loaded on request: the stories that were opened and the discovery records. */
+  private async refreshLoaded(): Promise<void> {
+    await Promise.all([this.refreshStories([...this.loaded]), this.wantsDiscovery ? this.refreshDiscovery() : null]);
+  }
+
+  private async refreshDiscovery(): Promise<void> {
+    try {
+      const text = await this.fetchText("discovery.json");
+      if (text === this.discoveryText) return;
+      this.discoveryText = text;
+      this.set({ discovery: JSON.parse(text) as DiscoveryExport, discoveryError: null });
+    } catch (e) {
+      this.set({ discoveryError: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  /** Called by views that show discovery records; loads the file once, later changes arrive through the feed or polling. */
+  requestDiscovery(): void {
+    if (this.wantsDiscovery) return;
+    this.wantsDiscovery = true;
+    void this.refreshDiscovery();
   }
 
   private async refreshProject(): Promise<void> {
@@ -212,4 +251,10 @@ export function useStory(id: string): { story: StoryExport | undefined; error: s
   const snap = useData();
   useEffect(() => store.requestStory(id), [id]);
   return { story: snap.stories[id], error: snap.storyErrors[id] };
+}
+
+export function useDiscovery(): { discovery: DiscoveryExport | null; error: string | null } {
+  const snap = useData();
+  useEffect(() => store.requestDiscovery(), []);
+  return { discovery: snap.discovery, error: snap.discoveryError };
 }

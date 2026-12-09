@@ -1,0 +1,98 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+html { scrollbar-gutter: stable; }
+/* set while the story side panel or the command palette is open, so the page under them stays put */
+html.no-scroll { overflow: hidden; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fw-regular) var(--fs-md) / var(--lh) var(--font-sans);
+  font-feature-settings: "cv11", "ss03", "calt";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
+h1 { font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -0.01em; }
+h2 { font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+h4 { font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+code, kbd, .mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+::selection { background: color-mix(in srgb, var(--focus) 28%, transparent); }
+
+/* text utilities */
+.muted { color: var(--muted); }
+.text-2 { color: var(--text-2); }
+.xs { font-size: var(--fs-xs); }
+.small { font-size: var(--fs-sm); }
+.medium { font-weight: var(--fw-medium); }
+.strong { font-weight: var(--fw-semibold); }
+.num { font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* small capital label above a group: the one style for every section label and table head */
+.label { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; line-height: var(--lh-tight); }
+
+/* layout utilities */
+.row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.row.wrap { flex-wrap: wrap; }
+.row.baseline { align-items: baseline; }
+.row.between { justify-content: space-between; }
+.row.gap-1 { gap: var(--sp-1); }
+.row.gap-3 { gap: var(--sp-3); }
+.row.gap-4 { gap: var(--sp-4); }
+.col { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.col.gap-1 { gap: var(--sp-1); }
+.col.gap-3 { gap: var(--sp-3); }
+.col.gap-4 { gap: var(--sp-4); }
+.col.gap-6 { gap: var(--sp-6); }
+.grow { flex: 1 1 0; min-width: 0; }
+.push { margin-left: auto; }
+.plain { list-style: none; margin: 0; padding: 0; }
+
+/*
+ * Tone: a status or meaning class sets --tone; pills, dots, bars and accents read it.
+ * `st-<status>` for story and task statuses, `tone-<name>` for everything else.
+ */
+.st-draft { --tone: var(--c-draft); }
+.st-ready, .st-open { --tone: var(--c-open); }
+.st-blocked { --tone: var(--c-blocked); }
+.st-in_progress, .st-assigned { --tone: var(--c-assigned); }
+.st-inactive { --tone: var(--c-inactive); }
+.st-in_review { --tone: var(--c-in_review); }
+.st-done { --tone: var(--c-done); }
+.st-dropped, .st-cancelled { --tone: var(--c-dropped); }
+.tone-neutral { --tone: var(--muted); }
+.tone-ok, .ac-verified { --tone: var(--ok); }
+.tone-warn, .ac-reported { --tone: var(--warn); }
+.tone-danger { --tone: var(--danger); }
+.tone-info { --tone: var(--info); }
+.tone-review { --tone: var(--c-in_review); }
+.ac-none { --tone: var(--c-dropped); }
+.tone-text { color: var(--tone); }
+.tone-bg { background: var(--tone); }
+.tone-fill { fill: var(--tone); }
+.tone-stroke { stroke: var(--tone); }
+.tone-soft { background: color-mix(in srgb, var(--tone) 12%, transparent); color: var(--tone); }
+/* chart series, for parts that are not statuses (token kinds, friction kinds) */
+.s-1 { --tone: var(--s-1); }
+.s-2 { --tone: var(--s-2); }
+.s-3 { --tone: var(--s-3); }
+.s-4 { --tone: var(--s-4); }
+.s-5 { --tone: var(--s-5); }
+.s-6 { --tone: var(--s-6); }
+
+/* a row or card that just changed through a live update */
+@keyframes flash { from { background-color: var(--flash); box-shadow: 0 0 0 3px var(--flash); } to { box-shadow: 0 0 0 3px transparent; } }
+.flash { animation: flash 2.2s ease-out; }
+@keyframes flash-svg { from { filter: drop-shadow(0 0 5px var(--c-blocked)); } to { filter: none; } }
+.flash-svg { animation: flash-svg 2.2s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

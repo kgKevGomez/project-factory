@@ -134,8 +134,14 @@ describe("buildExport", () => {
     expect(m.sessions_by_outcome).toEqual({ completed: 2, handed_off: 1 });
     expect(m.stories_with_unverified_acs).toEqual(["s-0002"]);
     expect(m.inactive_assignments).toBe(1);
-    expect(m.friction_by_session.map((f) => f.session)).toEqual(["2026-12-05-aaaaaaaa", "2026-12-07-cccccccc", "2026-12-06-bbbbbbbb"]);
-    expect(m.friction_by_session.find((f) => f.session === "2026-12-06-bbbbbbbb")?.friction.tool_errors).toBe(3);
+    expect(m.sessions.map((f) => f.session)).toEqual(["2026-12-05-aaaaaaaa", "2026-12-07-cccccccc", "2026-12-06-bbbbbbbb"]);
+    expect(m.sessions.find((f) => f.session === "2026-12-06-bbbbbbbb")?.friction.tool_errors).toBe(3);
+    const known = m.sessions.find((f) => f.session === "2026-12-06-bbbbbbbb");
+    expect(known?.tokens).toBe(300);
+    expect(known?.driver).toBe("other@acme.com");
+    expect(known?.outcome).toBe("handed_off");
+    expect(known?.active_seconds).toBe(300);
+    expect(known?.task).toBe("t1");
   });
 
   test("assignments flag planning and inactive", () => {

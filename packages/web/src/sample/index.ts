@@ -751,7 +751,7 @@ export function buildSample(at: Date): ExportBundle {
   const tokensByStory: { story: string; total: number }[] = [];
   const tokensByDriver = new Map<string, number>();
   const sessionsByOutcome: Record<string, number> = {};
-  const frictionBySession: Metrics["friction_by_session"] = [];
+  const sessionMetrics: Metrics["sessions"] = [];
   const unverified: string[] = [];
   const readyToDone: Metrics["ready_to_done_seconds"] = [];
 
@@ -821,7 +821,18 @@ export function buildSample(at: Date): ExportBundle {
         transcript: d.models.length === 0 ? null : { id: `${d.id.slice(-8)}-a18a-4f23-86ee-ae276e32dc31`, sha256: "a".repeat(64), bytes: 1843200 },
       };
       sessionsByOutcome[d.outcome] = (sessionsByOutcome[d.outcome] ?? 0) + 1;
-      frictionBySession.push({ session: d.id, story: s.id, ended_at: rec.ended_at, friction: rec.friction });
+      sessionMetrics.push({
+        session: d.id,
+        story: s.id,
+        task: d.task,
+        driver: d.driver,
+        model: rec.model,
+        outcome: d.outcome,
+        ended_at: rec.ended_at,
+        active_seconds: rec.active_seconds,
+        tokens: d.models.reduce((n, m) => n + m.input + m.output + m.cache_read + m.cache_write + m.reasoning, 0),
+        friction: rec.friction,
+      });
       return {
         record: rec,
         plan_text: d.plan ?? null,
@@ -993,7 +1004,7 @@ export function buildSample(at: Date): ExportBundle {
       tokens_by_driver: [...tokensByDriver].map(([driver, total]) => ({ driver, total })),
       ready_to_done_seconds: readyToDone,
       sessions_by_outcome: sessionsByOutcome,
-      friction_by_session: frictionBySession,
+      sessions: sessionMetrics,
       stories_with_unverified_acs: unverified,
       inactive_assignments: inactiveCount,
     },
