@@ -4,7 +4,7 @@ on:
     tags: ["v*"]
 permissions:
   contents: write
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing (OIDC), which also signs provenance
 jobs:
   release:
     # macOS, so the darwin binaries can be signed; the linux ones are cross-compiled.
@@ -20,17 +20,20 @@ jobs:
       - run: bun run build:web
       - run: bun run scripts/build-release.ts
       - run: dist/pf-darwin-arm64 --version
+      # Trusted publishing needs Node 22.14 and npm 11.5.1 or newer. Each package trusts this workflow file on npmjs.com.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - name: Publish to npm, platform packages first
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
           for dir in dist/npm/pf-*/ dist/npm/pf/; do
             spec="$(jq -r '.name + "@" + .version' "$dir/package.json")"
             if npm view "$spec" version >/dev/null 2>&1; then
               echo "$spec is already published"
             else
-              npm publish "$dir" --access public --provenance
+              npm publish "$dir" --access public
             fi
           done
       - run: gh release create "$GITHUB_REF_NAME" dist/pf-darwin-* dist/pf-linux-* --generate-notes
