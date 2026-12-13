@@ -6,14 +6,14 @@
 
 ## Install
 
-macOS and Linux, arm64 and x64. You need the [GitHub CLI](https://cli.github.com), logged in (`gh auth login`) with access to this repository.
+macOS and Linux, arm64 and x64, with Node 18 or newer:
 
 ```sh
-gh api repos/kgKevGomez/project-factory/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+npm install --global @kgkevgomez/pf
 pf --version
 ```
 
-This puts `pf` in `~/.local/bin`. Run the same line again to update. `PF_VERSION=v0.1.0` pins a release and `PF_BIN_DIR` picks another folder.
+Update with `npm update --global @kgkevgomez/pf`. The package installs a prebuilt binary for your platform; Bun is not needed.
 
 From source instead: [Bun](https://bun.sh) at the version in `.bun-version`, then
 
@@ -31,7 +31,7 @@ cp dist/pf ~/.local/bin/pf
 | `pf` on the PATH | Agents run it through the `pf` skill |
 | `git config user.email` | Your driver identity (or set `PF_DRIVER`) |
 | git access to the project factory remote, with push to `main` and to `refs/assignments/*` | Every `pf` write is a push. Do not protect the project factory's `main` branch with required pull requests |
-| `gh`, logged in | Pull request states in `pf pr sync` and the web interface. Without it they show as unknown |
+| A token for the git host, for `pf pr sync` | See below. Without one, `pr sync` warns and records nothing |
 | Start agents with their working directory in the code repo or worktree | `pf finish` finds the session transcript by working directory (Claude Code, omp, Codex CLI; Copilot only via `pf session import`) |
 
 `pf doctor`, run in a linked code repo, checks the version, git, your identity and the project factory remote.
@@ -62,16 +62,26 @@ cp dist/pf ~/.local/bin/pf
 
    This writes `.pf.yml`, a block in `AGENTS.md`, and the `pf` skill in `.agents/skills/pf`. `--claude-skill` links the skill into `.claude/skills` for Claude Code. `--ci` adds the post-merge verification workflow.
 
-4. GitHub settings, once:
-   - On this toolkit repository: Settings → Actions → General → Access → "Accessible from repositories owned by the user". The project factory's `validate` workflow and the code repos' `pf verify` workflow install `pf` with this repository's action.
-   - With `--ci`, in each code repo: an Actions secret `PF_FACTORY_TOKEN`, a token that can push to the project factory (a fine-grained token with Contents: read and write on that repository).
+4. With `--ci`, in each code repo: an Actions secret `PF_FACTORY_TOKEN`, a token that can push to the project factory (a fine-grained token with Contents: read and write on that repository). The workflows `pf init` and `pf link --ci` write install `pf` from npm at the version that wrote them.
 
 ## Day to day
 
 - Humans write discovery records and stories: `pf discovery new`, `pf story new`, `pf story ready`, then `pf story signoff` when it is done.
 - Tell an agent "Work on task s-7f3a/t1." The `AGENTS.md` block makes it hand each bookkeeping step to the `pf` skill: `start`, `plan`, `pr`, `evidence`, `finish`.
 - `pf serve` opens the web interface on localhost, updating live. `pf status` and `pf tasks --ready-to-start` show the same in the terminal.
-- `pf pr sync` closes tasks whose pull requests have merged.
+- `pf pr sync` records merged pull requests and closes the tasks they finish.
+
+## Pull request hosts
+
+`pf pr sync` reads each pull request from its host's API. The host is recognised from the URL:
+
+| Host | Pull request URL | Token, first found |
+|---|---|---|
+| GitHub | `https://github.com/<owner>/<repo>/pull/<n>` | `GH_TOKEN`, `GITHUB_TOKEN`, git's credential for `https://github.com` |
+| GitHub Enterprise Server | `https://<host>/<owner>/<repo>/pull/<n>` | `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, git's credential for the host |
+| Azure DevOps | `https://dev.azure.com/<org>/<project>/_git/<repo>/pullrequest/<id>`, or on `<org>.visualstudio.com` | `AZURE_DEVOPS_EXT_PAT`, `SYSTEM_ACCESSTOKEN` (pipelines), git's credential for the host |
+
+Git's credential is whatever your credential helper holds for HTTPS (macOS keychain, Git Credential Manager, `gh auth setup-git`, ...); `pf` never prompts for one. If you clone over SSH only, set the token variable.
 
 Every command takes `--json` and `--help`.
 
@@ -91,7 +101,7 @@ Every command takes `--json` and `--help`.
 Set `version` in `package.json`, commit, then tag and push:
 
 ```sh
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
-The release workflow builds the four binaries and attaches them and `install.sh` to a GitHub release. The workflows that `pf init` and `pf link --ci` write use the action at the tag of the `pf` version that wrote them, so tag every version you release.
+The release workflow builds the four binaries, publishes the npm packages (`@kgkevgomez/pf` and one `@kgkevgomez/pf-<os>-<arch>` per platform, with provenance), and attaches the binaries to a GitHub release. It needs the repository secret `NPM_TOKEN`, an npm token that can publish to the `@kgkevgomez` scope. The workflows that `pf init` and `pf link --ci` write install the `pf` version that wrote them, so publish every version you tag.

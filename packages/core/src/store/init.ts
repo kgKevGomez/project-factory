@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { git, identityEnv } from "../git.ts";
-import { SETUP_PF_ACTION } from "../toolkit.ts";
+import { INSTALL_PF } from "../toolkit.ts";
 import { writeConfig } from "./write.ts";
 
 /** Runs in the project factory itself, on its own checkout, so it needs no access to any other repository. */
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: ${SETUP_PF_ACTION}
+      - run: ${INSTALL_PF}
       - run: pf validate --dir .
 `;
 

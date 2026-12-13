@@ -19,12 +19,22 @@ jobs:
       - run: bun test
       - run: bun run e2e
 
-  # The action project factories and code repos use to get pf in their workflows.
-  setup-action:
+  # The npm packages a release publishes, installed globally from their tarballs.
+  npm-package:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ./
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run build:web
+      - run: bun run scripts/build-release.ts
+      - name: npm install --global from the packed packages
+        working-directory: dist/npm
+        run: |
+          npm pack ./pf-linux-x64 ./pf
+          npm install --global ./kgkevgomez-pf-linux-x64-*.tgz ./kgkevgomez-pf-[0-9]*.tgz
       - run: pf --version
       - name: pf validate on a new project factory
         env:

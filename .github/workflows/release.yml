@@ -4,6 +4,7 @@ on:
     tags: ["v*"]
 permissions:
   contents: write
+  id-token: write # npm provenance
 jobs:
   release:
     # macOS, so the darwin binaries can be signed; the linux ones are cross-compiled.
@@ -17,9 +18,21 @@ jobs:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run build:web
-      - run: bun run scripts/build-bin.ts bun-darwin-arm64 bun-darwin-x64 bun-linux-x64 bun-linux-arm64
-      - run: codesign --force --sign - dist/pf-darwin-arm64 dist/pf-darwin-x64
+      - run: bun run scripts/build-release.ts
       - run: dist/pf-darwin-arm64 --version
-      - run: gh release create "$GITHUB_REF_NAME" dist/pf-darwin-arm64 dist/pf-darwin-x64 dist/pf-linux-x64 dist/pf-linux-arm64 install.sh --generate-notes
+      - name: Publish to npm, platform packages first
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+          for dir in dist/npm/pf-*/ dist/npm/pf/; do
+            spec="$(jq -r '.name + "@" + .version' "$dir/package.json")"
+            if npm view "$spec" version >/dev/null 2>&1; then
+              echo "$spec is already published"
+            else
+              npm publish "$dir" --access public --provenance
+            fi
+          done
+      - run: gh release create "$GITHUB_REF_NAME" dist/pf-darwin-* dist/pf-linux-* --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

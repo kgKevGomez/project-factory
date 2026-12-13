@@ -1,9 +1,9 @@
 import pkg from "../../../package.json" with { type: "json" };
 
-/** The GitHub repository pf is released from. Its root holds the action that installs pf on a runner. */
-export const TOOLKIT_REPO = "kgKevGomez/project-factory";
-
 export const VERSION: string = pkg.version;
 
-/** The `uses:` value of the workflow step that puts this version of pf on a runner's path. */
-export const SETUP_PF_ACTION = `${TOOLKIT_REPO}@v${VERSION}`;
+/** The npm package pf is published as. Each platform's binary is in `<NPM_PACKAGE>-<platform>-<arch>`. */
+export const NPM_PACKAGE = "@kgkevgomez/pf";
+
+/** The command that installs this version of pf, as the CI workflows pf writes run it. */
+export const INSTALL_PF = `npm install --global ${NPM_PACKAGE}@${VERSION}`;
