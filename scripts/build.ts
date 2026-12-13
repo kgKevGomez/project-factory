@@ -65,6 +65,7 @@ const bin = join(pkgDir, "bin", "pf.js");
 await chmod(bin, 0o755);
 
 await copyFile(join(root, "README.md"), join(pkgDir, "README.md"));
+await copyFile(join(root, "LICENSE"), join(pkgDir, "LICENSE"));
 await writeFile(
   join(pkgDir, "package.json"),
   `${JSON.stringify(
@@ -72,7 +73,7 @@ await writeFile(
       name: NPM_PACKAGE,
       version: VERSION,
       description: "Track project work done by coding agents in a git repository: stories, tasks, assignments, sessions and evidence.",
-      license: "UNLICENSED",
+      license: "MIT",
       repository: { type: "git", url: "git+https://github.com/kgKevGomez/project-factory.git" },
       homepage: "https://github.com/kgKevGomez/project-factory#readme",
       type: "module",

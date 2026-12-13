@@ -105,3 +105,7 @@ git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The release workflow builds the package, publishes it to npm with trusted publishing (OIDC: no npm token, and every version carries provenance), and creates a GitHub release with generated notes. `@kgkevgomez/pf` on npmjs.com trusts `release.yml` of this repository. The workflows that `pf init` and `pf link --ci` write install the `pf` version that wrote them, so publish every version you tag.
+
+## License
+
+[MIT](LICENSE)
