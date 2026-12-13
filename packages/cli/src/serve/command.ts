@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import type { Command } from "commander";
 import { openContext } from "../context.ts";
 import { CliError, EXIT, print, warn } from "../output.ts";
@@ -5,12 +6,10 @@ import { startServer } from "./server.ts";
 import { requireSite } from "./site.ts";
 
 function openBrowser(url: string): void {
-  const cmd = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
-  try {
-    Bun.spawn(cmd, { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).unref();
-  } catch {
-    warn(`could not open a browser; open ${url} yourself`);
-  }
+  const [cmd, ...args] = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
+  const child = spawn(cmd!, args, { stdio: "ignore", detached: true });
+  child.on("error", () => warn(`could not open a browser; open ${url} yourself`));
+  child.unref();
 }
 
 function parsePort(text: string): number {

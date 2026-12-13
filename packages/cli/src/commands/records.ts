@@ -1,6 +1,6 @@
 // Records: plan attach, pr link, pr sync, session import/rate, evidence add/verify (SPEC.md sections 6, 10 and 11).
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Command } from "commander";
 import { importTranscript } from "@pf/capture";
@@ -11,6 +11,7 @@ import {
   newEvidenceId,
   now,
   readCodeRepoLink,
+  runProcess,
   writeEvidence,
   writeRating,
   writeSession,
@@ -51,7 +52,7 @@ async function planAttach(file: string): Promise<void> {
     throw new CliError(`Cannot read the plan file ${file}.`);
   }
   const dest = join(await gitDir(worktree), PLAN_FILE);
-  await Bun.write(dest, text);
+  await writeFile(dest, text);
   print({ story: binding.story, task: binding.task, plan: dest }, `Attached the plan to ${binding.story}/${binding.task}; it is filed at pf finish.`);
 }
 
@@ -280,12 +281,8 @@ interface CommandRun {
 }
 
 async function runVerify(command: string, cwd: string): Promise<CommandRun> {
-  const proc = Bun.spawn(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [out, err, code] = await Promise.all([new Response(proc.stdout).arrayBuffer(), new Response(proc.stderr).arrayBuffer(), proc.exited]);
-  const hash = createHash("sha256");
-  hash.update(new Uint8Array(out));
-  hash.update(new Uint8Array(err));
-  return { code, sha256: hash.digest("hex") };
+  const r = await runProcess("sh", ["-c", command], { cwd });
+  return { code: r.code, sha256: createHash("sha256").update(r.stdout).update(r.stderr).digest("hex") };
 }
 
 async function evidenceVerify(): Promise<void> {

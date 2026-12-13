@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   ASSIGNMENT_REF_PREFIX,
   AssignmentPayload,
@@ -102,7 +103,7 @@ async function fetchRetrying(repoDir: string, args: string[]): Promise<void> {
     const r = await git(["fetch", "origin", ...args], { cwd: repoDir, allowFail: true });
     if (r.code === 0) return;
     if (attempt >= FETCH_ATTEMPTS || !LOCK_ERROR.test(r.stderr)) throw new GitError(["fetch", "origin", ...args], r);
-    await Bun.sleep(20 + Math.random() * 80 * attempt);
+    await sleep(20 + Math.random() * 80 * attempt);
   }
 }
 

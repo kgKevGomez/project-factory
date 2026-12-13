@@ -1,6 +1,6 @@
 {
   "name": "project-factory",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "workspaces": ["packages/*"],
@@ -10,7 +10,7 @@
     "e2e": "bun run scripts/e2e.ts",
     "build:web": "bun run --cwd packages/web build",
     "test:web": "bun run build:web && PLAYWRIGHT_BROWSERS_PATH=0 playwright test",
-    "build:bin": "bun run build:web && bun run scripts/build-bin.ts",
+    "build": "bun run build:web && bun run scripts/build.ts",
     "demo": "bun run build:web && bun run scripts/demo.ts"
   },
   "devDependencies": {

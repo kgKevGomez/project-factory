@@ -1,5 +1,5 @@
-// The web interface's static files: embedded in the compiled binary, or read from packages/web/dist during development.
-import { stat } from "node:fs/promises";
+// The web interface's static files: embedded in the bundled CLI, or read from packages/web/dist during development.
+import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 
 export interface EmbeddedFile {
@@ -9,10 +9,10 @@ export interface EmbeddedFile {
 
 export interface SiteAsset {
   type: string;
-  body: Uint8Array | Blob;
+  body: Uint8Array;
 }
 
-const DEFAULT_DIST = resolve(import.meta.dir, "..", "..", "..", "web", "dist");
+const DEFAULT_DIST = resolve(import.meta.dirname, "..", "..", "..", "web", "dist");
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -86,7 +86,7 @@ export async function lookupSite(urlPath: string, dist: string = DEFAULT_DIST): 
   if (!full.startsWith(dist + sep)) return null;
   const info = await stat(full).catch(() => null);
   if (!info?.isFile()) return null;
-  return { type: contentType(full), body: Bun.file(full) };
+  return { type: contentType(full), body: await readFile(full) };
 }
 
 /** Throws, telling the user what to run, when the site is neither embedded nor built on disk. */

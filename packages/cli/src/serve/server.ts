@@ -1,5 +1,7 @@
 // The local server behind `pf serve`: the site, an in-memory export and a server-sent-events change feed.
 import { watch, type FSWatcher } from "node:fs";
+import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { buildExport, exportFiles, loadPrStates, now, type Factory } from "@pf/core";
 import { changedFiles } from "./diff.ts";
@@ -31,7 +33,7 @@ export interface RunningServer {
 const QUIET_AFTER_LOAD_MS = 500;
 const DEBOUNCE_MS = 150;
 const HEARTBEAT_MS = 20_000;
-const encoder = new TextEncoder();
+const JSON_TYPE = "application/json; charset=utf-8";
 
 async function buildFiles(factory: Factory): Promise<Record<string, string>> {
   const state = await factory.load();
@@ -43,17 +45,10 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 export async function startServer(opts: ServeOptions): Promise<RunningServer> {
   let files = await buildFiles(opts.factory);
-  const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  const clients = new Set<ServerResponse>();
 
   function send(text: string): void {
-    const chunk = encoder.encode(text);
-    for (const c of clients) {
-      try {
-        c.enqueue(chunk);
-      } catch {
-        clients.delete(c);
-      }
-    }
+    for (const c of clients) c.write(text);
   }
 
   let loading: Promise<void> | null = null;
@@ -111,53 +106,49 @@ export async function startServer(opts: ServeOptions): Promise<RunningServer> {
     }
   }
 
-  const json = (body: string) => new Response(body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  function reply(res: ServerResponse, status: number, type: string, body: string | Uint8Array, cache = "no-store"): void {
+    res.writeHead(status, { "content-type": type, "cache-control": cache });
+    res.end(body);
+  }
+  const notFound = (res: ServerResponse) => reply(res, 404, "text/plain; charset=utf-8", "not found");
 
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: opts.port,
-    async fetch(req, srv) {
-      if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
-      const path = new URL(req.url).pathname;
-      if (path === "/config.json") return json(JSON.stringify({ data: "/data/", events: "/events", driver: opts.driver }));
-      if (path === "/events") {
-        srv.timeout(req, 0);
-        let self: ReadableStreamDefaultController<Uint8Array> | undefined;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            self = controller;
-            clients.add(controller);
-            controller.enqueue(encoder.encode(": connected\n\n"));
-          },
-          cancel() {
-            if (self) clients.delete(self);
-          },
-        });
-        return new Response(stream, {
-          headers: { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" },
-        });
-      }
-      if (path.startsWith("/data/")) {
-        let rel: string;
-        try {
-          rel = decodeURIComponent(path.slice("/data/".length));
-        } catch {
-          return new Response("not found", { status: 404 });
-        }
-        const text = Object.hasOwn(files, rel) ? files[rel] : undefined;
-        return text === undefined ? new Response("not found", { status: 404 }) : json(text);
-      }
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.method !== "GET" && req.method !== "HEAD") return reply(res, 405, "text/plain; charset=utf-8", "method not allowed");
+    const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+    if (path === "/config.json") return reply(res, 200, JSON_TYPE, JSON.stringify({ data: "/data/", events: "/events", driver: opts.driver }));
+    if (path === "/events") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(": connected\n\n");
+      clients.add(res);
+      res.on("close", () => clients.delete(res));
+      return;
+    }
+    if (path.startsWith("/data/")) {
+      let rel: string;
       try {
-        const asset = await lookupSite(path);
-        if (!asset) return new Response("not found", { status: 404 });
-        return new Response(asset.body, { headers: { "content-type": asset.type, "cache-control": "no-cache" } });
-      } catch (err) {
-        return new Response(message(err), { status: 500 });
+        rel = decodeURIComponent(path.slice("/data/".length));
+      } catch {
+        return notFound(res);
       }
-    },
-  });
+      const text = Object.hasOwn(files, rel) ? files[rel] : undefined;
+      return text === undefined ? notFound(res) : reply(res, 200, JSON_TYPE, text);
+    }
+    try {
+      const asset = await lookupSite(path);
+      if (!asset) return notFound(res);
+      reply(res, 200, asset.type, asset.body, "no-cache");
+    } catch (err) {
+      reply(res, 500, "text/plain; charset=utf-8", message(err));
+    }
+  }
 
-  const port = server.port ?? opts.port;
+  const server = createServer((req, res) => void handle(req, res));
+  const listening = Promise.withResolvers<void>();
+  server.once("error", listening.reject);
+  server.listen(opts.port, "127.0.0.1", () => listening.resolve());
+  await listening.promise;
+
+  const port = (server.address() as AddressInfo).port;
   return {
     port,
     url: `http://127.0.0.1:${port}`,
@@ -166,15 +157,14 @@ export async function startServer(opts: ServeOptions): Promise<RunningServer> {
       stopped = true;
       clearInterval(interval);
       clearInterval(heartbeat);
-      if (debounce) clearTimeout(debounce);
+      clearTimeout(debounce);
       watcher?.close();
-      for (const c of clients) {
-        try {
-          c.close();
-        } catch {}
-      }
+      for (const c of clients) c.end();
       clients.clear();
-      await server.stop(true);
+      const closed = Promise.withResolvers<void>();
+      server.close(() => closed.resolve());
+      server.closeAllConnections();
+      await closed.promise;
       await loading;
     },
   };

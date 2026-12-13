@@ -1,5 +1,6 @@
 export * from "./env.ts";
 export * from "./git.ts";
+export * from "./process.ts";
 export * from "./store/index.ts";
 export * from "./assignments/index.ts";
 export * from "./derive/index.ts";

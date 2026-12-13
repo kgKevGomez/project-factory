@@ -7,8 +7,7 @@ permissions:
   id-token: write # npm trusted publishing (OIDC), which also signs provenance
 jobs:
   release:
-    # macOS, so the darwin binaries can be signed; the linux ones are cross-compiled.
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: The tag matches package.json
@@ -16,26 +15,23 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - run: bun run build:web
-      - run: bun run scripts/build-release.ts
-      - run: dist/pf-darwin-arm64 --version
-      # Trusted publishing needs Node 22.14 and npm 11.5.1 or newer. Each package trusts this workflow file on npmjs.com.
+      # Trusted publishing needs Node 22.14 and npm 11.5.1 or newer. The package trusts this workflow file on npmjs.com.
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Publish to npm, platform packages first
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: node dist/npm/pf/bin/pf.js --version
+      - name: Publish to npm
         run: |
-          for dir in dist/npm/pf-*/ dist/npm/pf/; do
-            spec="$(jq -r '.name + "@" + .version' "$dir/package.json")"
-            if npm view "$spec" version >/dev/null 2>&1; then
-              echo "$spec is already published"
-            else
-              npm publish "$dir" --access public
-            fi
-          done
-      - run: gh release create "$GITHUB_REF_NAME" dist/pf-darwin-* dist/pf-linux-* --generate-notes
+          spec="$(jq -r '.name + "@" + .version' dist/npm/pf/package.json)"
+          if npm view "$spec" version >/dev/null 2>&1; then
+            echo "$spec is already published"
+          else
+            npm publish dist/npm/pf --access public
+          fi
+      - run: gh release create "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

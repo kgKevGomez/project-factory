@@ -1,7 +1,7 @@
 // Pull request states for `pf pr sync`: from PF_PR_STATES_FILE when set, else from the API of the git host each URL
 // belongs to. The host is recognised from the URL; its token comes from the environment, else from git's credential
 // helper, so whatever already lets git reach the host also lets pf read its pull requests.
-import { type PrStates, loadPrStates } from "@pf/core";
+import { type PrStates, git, loadPrStates } from "@pf/core";
 import type { PrState } from "@pf/schema";
 import { warn } from "../output.ts";
 
@@ -105,18 +105,15 @@ const PROVIDERS = [github, azureDevOps];
 
 /** What git's credential helper holds for https://<host>, without ever prompting. */
 export async function gitCredential(host: string): Promise<Credential | null> {
-  const env: Record<string, string | undefined> = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
-  delete env.GIT_ASKPASS;
-  delete env.SSH_ASKPASS;
-  const proc = Bun.spawn(["git", "-c", "core.askPass=", "credential", "fill"], {
-    stdin: new Blob([`protocol=https\nhost=${host}\n\n`]),
-    stdout: "pipe",
-    stderr: "ignore",
-    env,
+  // An empty GIT_ASKPASS also stops git from falling back to core.askPass and SSH_ASKPASS.
+  const r = await git(["credential", "fill"], {
+    cwd: process.cwd(),
+    input: `protocol=https\nhost=${host}\n\n`,
+    env: { GIT_ASKPASS: "", GCM_INTERACTIVE: "never" },
+    allowFail: true,
   });
-  const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  if (code !== 0) return null;
-  const fields = new Map(out.split("\n").map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)] as const));
+  if (r.code !== 0) return null;
+  const fields = new Map(r.stdout.split("\n").map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)] as const));
   const password = fields.get("password");
   return password ? { username: fields.get("username") ?? "", password } : null;
 }

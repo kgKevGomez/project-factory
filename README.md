@@ -6,22 +6,22 @@
 
 ## Install
 
-macOS and Linux, arm64 and x64, with Node 18 or newer:
+Any system with Node 22 or newer:
 
 ```sh
 npm install --global @kgkevgomez/pf
 pf --version
 ```
 
-Update with `npm update --global @kgkevgomez/pf`. The package installs a prebuilt binary for your platform; Bun is not needed.
+Update with `npm update --global @kgkevgomez/pf`. `pf` is one JavaScript file with no dependencies; Bun is only needed to work on `pf` itself.
 
 From source instead: [Bun](https://bun.sh) at the version in `.bun-version`, then
 
 ```sh
 git clone https://github.com/kgKevGomez/project-factory.git && cd project-factory
 bun install --frozen-lockfile
-bun run build:bin
-cp dist/pf ~/.local/bin/pf
+bun run build
+npm install --global ./dist/npm/pf
 ```
 
 ## Each machine
@@ -91,10 +91,10 @@ Every command takes `--json` and `--help`.
 |---|---|
 | `bun run typecheck` | Type-check every package |
 | `bun test` | Unit and integration tests |
-| `bun run e2e` | Three drivers take a story from creation to sign-off through the CLI |
+| `bun run e2e` | Three drivers take a story from creation to sign-off through the CLI. `PF_E2E_COMMAND=pf` runs it against an installed `pf` |
 | `bun run test:web` | Check every view in Chromium; first `PLAYWRIGHT_BROWSERS_PATH=0 bunx playwright install chromium` |
 | `bun run demo` | A sample project factory in a temp directory, in the web interface |
-| `bun run build:bin` | `dist/pf` for this machine |
+| `bun run build` | The npm package in `dist/npm/pf`: the CLI and the web interface bundled into `bin/pf.js` for Node |
 
 ## Release
 
@@ -104,4 +104,4 @@ Set `version` in `package.json`, commit, then tag and push:
 git tag v0.3.0 && git push origin v0.3.0
 ```
 
-The release workflow builds the four binaries, publishes the npm packages (`@kgkevgomez/pf` and one `@kgkevgomez/pf-<os>-<arch>` per platform), and attaches the binaries to a GitHub release. It publishes with npm trusted publishing (OIDC), so there is no npm token and every version carries provenance. Each package on npmjs.com trusts `release.yml` of this repository; a new package, for a new platform, has to be published once by hand and then trusted with `npm trust github <package> --file release.yml --repo kgKevGomez/project-factory --allow-publish`. The workflows that `pf init` and `pf link --ci` write install the `pf` version that wrote them, so publish every version you tag.
+The release workflow builds the package, publishes it to npm with trusted publishing (OIDC: no npm token, and every version carries provenance), and creates a GitHub release with generated notes. `@kgkevgomez/pf` on npmjs.com trusts `release.yml` of this repository. The workflows that `pf init` and `pf link --ci` write install the `pf` version that wrote them, so publish every version you tag.

@@ -1,4 +1,5 @@
 // The only place that spawns git.
+import { runProcess } from "./process.ts";
 
 export interface GitResult {
   code: number;
@@ -27,16 +28,9 @@ export interface GitOptions {
 
 /** Run git. Throws `GitError` on a non-zero exit unless `allowFail` is set. Output is returned untrimmed. */
 export async function git(args: string[], opts: GitOptions): Promise<GitResult> {
-  const proc = Bun.spawn(["git", ...args], {
-    cwd: opts.cwd,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...opts.env },
-    stdin: opts.input === undefined ? "ignore" : new Blob([opts.input]),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-  const result = { code, stdout, stderr };
-  if (code !== 0 && !opts.allowFail) throw new GitError(args, result);
+  const r = await runProcess("git", args, { cwd: opts.cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...opts.env }, input: opts.input });
+  const result = { code: r.code, stdout: r.stdout.toString("utf8"), stderr: r.stderr.toString("utf8") };
+  if (result.code !== 0 && !opts.allowFail) throw new GitError(args, result);
   return result;
 }
 

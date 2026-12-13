@@ -9,7 +9,8 @@ import Ajv from "ajv";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
-const PF_MAIN = join(REPO_ROOT, "packages", "cli", "src", "main.ts");
+// PF_E2E_COMMAND runs another pf, for example the built package under Node: `PF_E2E_COMMAND="node dist/npm/pf/bin/pf.js"`.
+const PF_COMMAND = process.env.PF_E2E_COMMAND?.split(" ") ?? ["bun", join(REPO_ROOT, "packages", "cli", "src", "main.ts")];
 const T0 = Date.parse("2026-12-09T10:00:00Z");
 const at = (minutes: number) => `${new Date(T0 + minutes * 60_000).toISOString().slice(0, 19)}Z`;
 
@@ -85,7 +86,7 @@ async function pf(driver: Driver, minute: number, args: string[], extraEnv: Reco
     PF_HOST: driver.host,
     ...extraEnv,
   };
-  const r = await sh(["bun", PF_MAIN, ...args, "--json"], cwd, env);
+  const r = await sh([...PF_COMMAND, ...args, "--json"], cwd, env);
   let json: unknown = null;
   try {
     json = r.stdout.trim() ? JSON.parse(r.stdout) : null;

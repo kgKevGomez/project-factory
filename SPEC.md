@@ -24,7 +24,7 @@ Out of scope: a server, a database, user accounts, a web UI that writes, storage
 | Writers | Agents never edit project factory files by hand. Every agent write goes through `pf`. Humans may edit discovery and story files directly. |
 | Status | Never stored. Derived from records, assignments and pull requests each time it is shown or exported. |
 | Git host | GitHub is assumed for CI. Pull request states are read from GitHub (including Enterprise Server) and Azure DevOps, through one adapter per host (section 11). |
-| Language | TypeScript throughout. `pf` is compiled to a single binary with Bun. The web interface imports the export types from the same workspace. |
+| Language | TypeScript throughout. `pf` is bundled with Bun into one JavaScript file that runs on Node 22 or newer, published to npm. Bun is the development toolchain only. The web interface imports the export types from the same workspace. |
 | Assignment lifetime | Two hours, renewed by every `pf` call from the assigned worktree. |
 | Launching agents | Developers start agents by hand. `pf` never starts one. |
 | Overlapping areas | When a task shares an impacted area with a task in progress, `pf` does not decide. The driver does. |
@@ -493,7 +493,7 @@ Publishing is not part of the first version. Later, a pipeline can run `pf expor
 
 - A static site: HTML, JavaScript and CSS, with no data inside it and no backend of its own. Every change to the project still goes through git.
 - At start it reads `config.json` next to `index.html`: the address of the export, optionally the address of a change feed, and optionally the driver the site is served for. The same build therefore works on localhost and on any static host. `pf serve` names the driver of the machine it runs on.
-- For now it runs locally. `pf serve` starts a small server bound to localhost that serves the site (embedded in the `pf` binary), the export (built in memory, never written to disk) and a change feed.
+- For now it runs locally. `pf serve` starts a small server bound to localhost that serves the site (embedded in the `pf` bundle), the export (built in memory, never written to disk) and a change feed.
 - Hash routes (`#/board`), so every view, filter and story can be linked.
 - Built with React and Vite. Story and task bodies are rendered from Markdown with raw HTML disabled.
 - Light and dark themes. The theme follows the system unless the reader picks one; the choice is kept in the browser.
@@ -635,17 +635,16 @@ Suggested order:
 
 ## 16. Building and running
 
-Requires Bun (the version in `.bun-version`) and git. `README.md` covers installing a released `pf` from npm, setting up a project, and releasing.
+Requires Bun (the version in `.bun-version`) and git. The published `pf` needs only Node 22 or newer. `README.md` covers installing it from npm, setting up a project, and releasing.
 
 | Command | What it does |
 |---|---|
 | `bun install` | Install dependencies |
 | `bun run typecheck` | Type-check every package |
 | `bun test` | Unit and integration tests, against local bare git remotes in temp directories |
-| `bun run e2e` | Three drivers take a story from creation to sign-off through the real CLI, including the race for one task, an overlap, a take over, and a schema check of the export |
+| `bun run e2e` | Three drivers take a story from creation to sign-off through the real CLI, including the race for one task, an overlap, a take over, and a schema check of the export. `PF_E2E_COMMAND` runs another `pf`, such as the installed package under Node |
 | `bun run test:web` | Build the web interface and check every view and the frame in Chromium against `pf serve`; rewrites `docs/screenshots/`. Before the first run, install the browser into the repo with `PLAYWRIGHT_BROWSERS_PATH=0 bunx playwright install chromium` |
-| `bun run build:bin` | Build the single binary `dist/pf`, with the web interface inside it |
-| `bun run scripts/build-release.ts` | Build what a release publishes: `dist/pf-<os>-<arch>` for darwin and linux on arm64 and x64, and the npm packages in `dist/npm` |
+| `bun run build` | Build the npm package in `dist/npm/pf`: the CLI and the web interface bundled into `bin/pf.js` for Node |
 | `bun run demo` | Create a sample project factory in a temp directory and open the web interface on it |
 
 To try it on a real project: `pf init <dir> --project <name> --remote <url>`, then in each code repo `pf link --repo <name> --factory <url>`.
