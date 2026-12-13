@@ -1,0 +1,32 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run e2e
+
+  # The action project factories and code repos use to get pf in their workflows.
+  setup-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+      - run: pf --version
+      - name: pf validate on a new project factory
+        env:
+          PF_DRIVER: ci@github-actions
+        run: |
+          pf init "$RUNNER_TEMP/factory" --project ci
+          cd "$RUNNER_TEMP/factory"
+          pf validate --dir .

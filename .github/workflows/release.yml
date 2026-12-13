@@ -1,0 +1,25 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    # macOS, so the darwin binaries can be signed; the linux ones are cross-compiled.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches package.json
+        run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run build:web
+      - run: bun run scripts/build-bin.ts bun-darwin-arm64 bun-darwin-x64 bun-linux-x64 bun-linux-arm64
+      - run: codesign --force --sign - dist/pf-darwin-arm64 dist/pf-darwin-x64
+      - run: dist/pf-darwin-arm64 --version
+      - run: gh release create "$GITHUB_REF_NAME" dist/pf-darwin-arm64 dist/pf-darwin-x64 dist/pf-linux-x64 dist/pf-linux-arm64 install.sh --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,35 @@
+name: Set up pf
+description: Put the pf command line (project factory) on the runner's path, built from this ref of the toolkit.
+inputs:
+  factory-token:
+    description: >-
+      A token that can push to the project factory repository. Needed in a code repo, whose workflow writes to the
+      project factory; leave it empty in the project factory's own workflows.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: bun
+      shell: bash
+      run: echo "version=$(cat "$GITHUB_ACTION_PATH/.bun-version")" >> "$GITHUB_OUTPUT"
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: ${{ steps.bun.outputs.version }}
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        bun install --frozen-lockfile --production
+        bin="$RUNNER_TEMP/pf-bin"
+        mkdir -p "$bin"
+        printf '#!/bin/sh\nexec bun "%s/packages/cli/src/main.ts" "$@"\n' "$GITHUB_ACTION_PATH" > "$bin/pf"
+        chmod +x "$bin/pf"
+        echo "$bin" >> "$GITHUB_PATH"
+    - if: inputs.factory-token != ''
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.factory-token }}
+      run: |
+        # The project factory remote in .pf.yml may be an SSH or an HTTPS URL; both go through the token.
+        git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "git@github.com:"
+        git config --global --add url."https://x-access-token:${TOKEN}@github.com/".insteadOf "https://github.com/"

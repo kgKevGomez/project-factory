@@ -1,4 +1,6 @@
-// Builds dist/pf: a single binary with the web interface embedded. Needs packages/web/dist (run `bun run build:web`).
+// Builds pf as a single binary with the web interface embedded. Needs packages/web/dist (run `bun run build:web`).
+// No arguments: dist/pf for this machine. Bun targets as arguments (bun-darwin-arm64, bun-linux-x64, ...):
+// dist/pf-<os>-<arch> for each, as attached to a release.
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { contentType } from "../packages/cli/src/serve/site.ts";
@@ -39,11 +41,14 @@ await writeFile(
   `import { setEmbeddedSite } from "../packages/cli/src/serve/site.ts";\nimport { site } from "./site.generated.ts";\n\nsetEmbeddedSite(site);\nawait import("../packages/cli/src/main.ts");\n`,
 );
 
-const build = Bun.spawn(["bun", "build", join(out, "pf-entry.ts"), "--compile", "--outfile", join(out, "pf")], {
-  cwd: root,
-  stdout: "inherit",
-  stderr: "inherit",
-});
-const code = await build.exited;
-if (code !== 0) process.exit(code);
-console.log(`built ${join(out, "pf")} with ${Object.keys(files).length} embedded files`);
+const builds = process.argv.length > 2
+  ? process.argv.slice(2).map((target) => ({ target, outfile: join(out, target.replace(/^bun-/, "pf-")) }))
+  : [{ target: null, outfile: join(out, "pf") }];
+
+for (const { target, outfile } of builds) {
+  const args = ["bun", "build", join(out, "pf-entry.ts"), "--compile", ...(target ? [`--target=${target}`] : []), "--outfile", outfile];
+  const build = Bun.spawn(args, { cwd: root, stdout: "inherit", stderr: "inherit" });
+  const code = await build.exited;
+  if (code !== 0) process.exit(code);
+  console.log(`built ${outfile} with ${Object.keys(files).length} embedded files`);
+}

@@ -1,4 +1,9 @@
-/** Content of `templates/pf-verify.yml`, embedded so the compiled binary can install it with `pf link --ci`. */
+import { SETUP_PF_ACTION } from "@pf/core";
+
+/**
+ * The workflow `pf link --ci` installs in a code repo. It writes to the project factory, which is
+ * another repository, so it needs the PF_FACTORY_TOKEN secret: a token that can push to it.
+ */
 export const PF_VERIFY_WORKFLOW = `name: pf verify
 on:
   push:
@@ -10,6 +15,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - uses: ${SETUP_PF_ACTION}
+        with:
+          factory-token: \${{ secrets.PF_FACTORY_TOKEN }}
       - run: pf evidence verify
         env:
           PF_DRIVER: ci@github-actions

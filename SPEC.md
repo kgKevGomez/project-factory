@@ -479,7 +479,7 @@ Metrics in `project.json`: `metrics.sessions` with one entry per session (story,
 
 The format carries `schema_version` and its JSON Schema lives in the toolkit, which is the contract the web interface is built against.
 
-PR states (open, draft, merged) come from the GitHub API when a token is available; otherwise they are exported as unknown.
+PR states (open, draft, merged) come from the GitHub CLI (`gh`) when it is installed and logged in; otherwise they are exported as unknown.
 
 Publishing is not part of the first version. Later, a pipeline can run `pf export` and upload `dist/` to any file host, for example an S3 bucket, and a hosted copy of the web interface can read it from there. Three things to settle then:
 - the data contains story text, developer emails and usage figures, so the host needs access control;
@@ -612,7 +612,7 @@ The toolkit is one Bun workspace with the packages `schema`, `core` (store, assi
 | 6 | Session capture | Adapter contract, four adapters, friction counters | 1 |
 | 7 | Agent instructions | The protocol text, installed per coding tool by `link` | 5 |
 | 8 | Exporter | Section 12 | 4 |
-| 9 | CI template | `validate.yml`, installed by `init`. It assumes `pf` is on the runner's path; installing it there depends on how the binary is distributed | 5 |
+| 9 | CI template | `validate.yml`, installed by `init`. It puts `pf` on the runner's path with the action at the root of the toolkit repo, at the tag of the version that wrote it, and validates the checkout with `pf validate --dir .` | 5 |
 | 10 | Code-repo verifier | `pf evidence verify` and the `pf-verify.yml` workflow installed by `link --ci`: runs after merge and writes verified evidence for automated ACs | 5 |
 | 11 | Web interface | Sections 13.1, 13.3 and 13.4, and the browser side of 13.2 | 8 |
 | 12 | Local server | `serve`: site, export and change feed on localhost; watches the managed clone and polls the remote | 8, 11 |
@@ -634,7 +634,7 @@ Suggested order:
 
 ## 16. Building and running
 
-Requires Bun 1.4 and git.
+Requires Bun (the version in `.bun-version`) and git. `README.md` covers installing a released `pf`, setting up a project, and releasing.
 
 | Command | What it does |
 |---|---|
@@ -643,7 +643,7 @@ Requires Bun 1.4 and git.
 | `bun test` | Unit and integration tests, against local bare git remotes in temp directories |
 | `bun run e2e` | Three drivers take a story from creation to sign-off through the real CLI, including the race for one task, an overlap, a take over, and a schema check of the export |
 | `bun run test:web` | Build the web interface and check every view and the frame in Chromium against `pf serve`; rewrites `docs/screenshots/`. Before the first run, install the browser into the repo with `PLAYWRIGHT_BROWSERS_PATH=0 bunx playwright install chromium` |
-| `bun run build:bin` | Build the single binary `dist/pf`, with the web interface inside it |
+| `bun run build:bin` | Build the single binary `dist/pf`, with the web interface inside it. `scripts/build-bin.ts <bun target>...` builds `dist/pf-<os>-<arch>` for other platforms, as the release workflow does |
 | `bun run demo` | Create a sample project factory in a temp directory and open the web interface on it |
 
 To try it on a real project: `pf init <dir> --project <name> --remote <url>`, then in each code repo `pf link --repo <name> --factory <url>`.

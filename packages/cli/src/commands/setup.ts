@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
-import { Factory, driverIdentity, git, initFactory, publishFactory, readAssignment, resolveFactoryRemote } from "@pf/core";
+import { Factory, VERSION, driverIdentity, git, initFactory, publishFactory, readAssignment, resolveFactoryRemote } from "@pf/core";
 import { CodeRepoLink, check } from "@pf/schema";
 import type { Command } from "commander";
 import { parse as parseYaml, stringify } from "yaml";
@@ -111,7 +111,7 @@ async function attempt<T>(name: string, fn: () => Promise<{ value: T; detail: st
 
 async function doctor(): Promise<DoctorCheck[]> {
   const cwd = process.cwd();
-  const checks: DoctorCheck[] = [];
+  const checks: DoctorCheck[] = [{ name: "pf", ok: true, detail: VERSION }];
   const gitCheck = await attempt("git", async () => {
     const version = (await git(["--version"], { cwd })).stdout.trim();
     return { value: version, detail: version };

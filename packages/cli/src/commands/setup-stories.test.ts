@@ -107,10 +107,6 @@ describe("init and link", () => {
     expect((await lstat(old)).isSymbolicLink()).toBe(true);
     expect(await readFile(join(old, "SKILL.md"), "utf8")).toContain(SKILL_BODY);
   });
-
-  test("the CI template on disk is the embedded text", async () => {
-    expect(await readFile(join(import.meta.dir, "..", "..", "templates", "pf-verify.yml"), "utf8")).toBe(PF_VERIFY_WORKFLOW);
-  });
 });
 
 describe("discovery and stories", () => {

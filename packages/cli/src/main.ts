@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { VERSION } from "@pf/core";
 import { Command, CommanderError } from "commander";
 import { registerDiscovery } from "./commands/discovery.ts";
 import { registerFeatures } from "./commands/features.ts";
@@ -28,6 +29,7 @@ function topLevelName(cmd: Command): string {
 
 const program = new Command("pf")
   .description("Track project work done by coding agents in a project factory.")
+  .version(VERSION)
   .showHelpAfterError()
   .exitOverride();
 

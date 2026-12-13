@@ -1,8 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { git, identityEnv } from "../git.ts";
+import { SETUP_PF_ACTION } from "../toolkit.ts";
 import { writeConfig } from "./write.ts";
 
+/** Runs in the project factory itself, on its own checkout, so it needs no access to any other repository. */
 export const VALIDATE_WORKFLOW = `name: validate
 on:
   push:
@@ -14,7 +16,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: pf validate
+      - uses: ${SETUP_PF_ACTION}
+      - run: pf validate --dir .
 `;
 
 /** Create a project factory repository at `dir` with one commit on main. No remote. */
